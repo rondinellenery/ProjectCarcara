@@ -80,15 +80,15 @@ export function ServerPanel({ portal }: { portal: Portal }) {
   const now = useNow();
   const status = useQuery({
     queryKey: ["carcara-local"],
-    enabled: import.meta.env.DEV && !!now,
-    refetchInterval: 30000,
+    enabled: !!now,
+    refetchInterval: 15000,
     retry: false,
     queryFn: async () => {
       const res = await fetch("/api/carcara-local", {
         cache: "no-store",
         signal: AbortSignal.timeout(6000),
       });
-      if (!res.ok) throw new Error("Consulta local indisponível");
+      if (!res.ok) throw new Error("Consulta do servidor indisponível");
       return (await res.json()) as { port: number; reading: unknown };
     },
   });
