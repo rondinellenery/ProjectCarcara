@@ -40,11 +40,21 @@ export function readPlayers(save,ids) {
     const name=cols.includes("name")?"name":"NULL";
     const blob=cols.includes("worldversion")&&cols.includes("data")?", worldversion, CASE WHEN worldversion=253 AND length(data)<=524288 THEN data END AS bytes":"";
     const stmt=db.prepare("SELECT username,"+name+" AS character,isDead AS dead"+blob+" FROM networkPlayers WHERE CAST(steamid AS TEXT)=? ORDER BY username,character,dead LIMIT 100");
-    return ids.map(sid=>({sid,players:stmt.all(sid).map(r=>{
+    // Nunca associe um apelido apenas por semelhança. Confirme o dono em todas as
+    // linhas do banco do jogo, inclusive contas que ainda não vinculam Steam.
+    const owner=db.prepare("SELECT DISTINCT CAST(steamid AS TEXT) AS sid FROM networkPlayers WHERE username COLLATE NOCASE=? LIMIT 2");
+    return ids.map(sid=>{
+      const players=stmt.all(sid).map(r=>{
       let detail=null;
       try{detail=privateDetail(decode253(r.bytes,r.worldversion));}catch{}
       return {username:String(r.username||"").slice(0,120),character:r.character==null?null:String(r.character).slice(0,180),dead:r.dead===1?true:r.dead===0?false:null,detail};
-    })}));
+      });
+      const verifiedAliases=[...new Set(players.map(p=>p.username).filter(n=>n.trim()))].filter(n=>{
+        const matches=owner.all(n);
+        return matches.length===1&&matches[0].sid===sid;
+      });
+      return {sid,players,verifiedAliases};
+    });
   }catch{return ids.map(sid=>({sid,players:null}));}
   finally{db?.close();}
 }
