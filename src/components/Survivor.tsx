@@ -195,7 +195,7 @@ export function Survivor(props: Props) {
             .filter((f) => f.accepted)
             .map((f) => (f.sender === uid ? f.recipient : f.sender))}
           data={data.career}
-          shareArea={(enabled) => void save({ action: enabled ? "showArea" : "hideArea" })}
+          shareArea={data.career.privateOnly ? undefined : (enabled) => void save({ action: enabled ? "showArea" : "hideArea" })}
           share={(enabled) => void save({ action: enabled ? "publish" : "private" })}
         />
       )}
