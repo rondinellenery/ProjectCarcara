@@ -77,6 +77,7 @@ export type Life = {
 };
 type Person = { id: string; nick: string; lives: Life[] };
 export type CareerData = {
+  privateOnly?: boolean;
   extension?: {
     at: number;
     kind: string;
@@ -377,6 +378,8 @@ export function Career({
           </button>
         ) : demo ? (
           <strong>Demonstração · dados fictícios</strong>
+        ) : data.privateOnly ? (
+          <strong>Ficha privada</strong>
         ) : (
           <button
             onClick={() =>
