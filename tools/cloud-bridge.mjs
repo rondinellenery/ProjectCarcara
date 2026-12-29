@@ -17,6 +17,7 @@ db.exec(`
 CREATE TABLE IF NOT EXISTS bridge_status(id INTEGER PRIMARY KEY CHECK(id=1),body TEXT,received INTEGER);
 CREATE TABLE IF NOT EXISTS bridge_links(uid TEXT PRIMARY KEY,sid TEXT UNIQUE NOT NULL,created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS bridge_sheet(sid TEXT PRIMARY KEY,body TEXT,received INTEGER);
+CREATE TABLE IF NOT EXISTS bridge_aliases(sid TEXT PRIMARY KEY,body TEXT NOT NULL,received INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS bridge_history(id INTEGER PRIMARY KEY, sid TEXT NOT NULL,body TEXT NOT NULL,at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS bridge_flow(state TEXT PRIMARY KEY,browser TEXT NOT NULL,uid TEXT NOT NULL,until INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS bridge_notes(id INTEGER PRIMARY KEY,uid TEXT NOT NULL,body TEXT NOT NULL,at INTEGER NOT NULL,actor TEXT);
@@ -110,15 +111,17 @@ export async function handleBridge(req,send=fetch) {
       const normalized=normalizedReading(source,now);
       if(payload.reading!==null&&!normalized)return json({error:"Leitura inválida ou vencida. Confira capacidade e relógio do coletor."},400);
       const seen=new Set();
-      for(const s of payload.sheets)if(!s||!sidValid(s.sid)||seen.has(s.sid)||!playersValid(s.players))return json({error:"Ficha de sobrevivente inválida."},400);else seen.add(s.sid);
+      for(const s of payload.sheets)if(!s||!sidValid(s.sid)||seen.has(s.sid)||!playersValid(s.players)||(s.verifiedAliases!==undefined&&(!strings(s.verifiedAliases,100,120)||!s.players||!s.verifiedAliases.every(n=>s.players.some(p=>p.username===n)))))return json({error:"Ficha de sobrevivente inválida."},400);else seen.add(s.sid);
       db.exec("BEGIN IMMEDIATE");
       try {
         db.prepare("INSERT OR REPLACE INTO bridge_status VALUES(1,?,?)").run(JSON.stringify(normalized),now);
-        for(const {sid,players} of payload.sheets){
+        for(const {sid,players,verifiedAliases} of payload.sheets){
           if(!db.prepare("SELECT 1 FROM bridge_links WHERE sid=?").get(sid))continue;
           const p=players===null?null:players.map(x=>({...basic(x),detail:privateDetail(x.detail)}));
           const raw=JSON.stringify(p);
           db.prepare("INSERT OR REPLACE INTO bridge_sheet VALUES(?,?,?)").run(sid,raw,now);
+          if(verifiedAliases)db.prepare("INSERT OR REPLACE INTO bridge_aliases VALUES(?,?,?)").run(sid,JSON.stringify([...new Set(verifiedAliases)]),now);
+          else db.prepare("DELETE FROM bridge_aliases WHERE sid=?").run(sid);
           if(p===null)continue;
           const historyRaw=JSON.stringify(p.map(basic));
           const last=db.prepare("SELECT body FROM bridge_history WHERE sid=? ORDER BY id DESC LIMIT 1").get(sid);
@@ -162,7 +165,7 @@ export async function handleBridge(req,send=fetch) {
     if(action==="unlink"){
       db.exec("BEGIN IMMEDIATE");
       try{const prev=db.prepare("SELECT sid FROM bridge_links WHERE uid=?").get(user.id);
-      if(prev){db.prepare("DELETE FROM bridge_history WHERE sid=?").run(prev.sid);db.prepare("DELETE FROM bridge_sheet WHERE sid=?").run(prev.sid);}
+      if(prev){db.prepare("DELETE FROM bridge_aliases WHERE sid=?").run(prev.sid);db.prepare("DELETE FROM bridge_history WHERE sid=?").run(prev.sid);db.prepare("DELETE FROM bridge_sheet WHERE sid=?").run(prev.sid);}
       db.prepare("DELETE FROM bridge_links WHERE uid=?").run(user.id);db.prepare("DELETE FROM bridge_flow WHERE uid=?").run(user.id);
       db.exec("COMMIT");}catch(e){db.exec("ROLLBACK");throw e;}
     }else if(action==="add"||action==="edit"){
