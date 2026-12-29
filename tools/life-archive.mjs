@@ -1,0 +1,96 @@
+import { randomUUID } from "node:crypto";
+import { db, get } from "./accounts.mjs";
+import { privateDetail } from "./cloud-career.mjs";
+import { inviteLabel } from "./friend-directory.mjs";
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS bridge_lives(id TEXT PRIMARY KEY,sid TEXT NOT NULL,slot TEXT NOT NULL,body TEXT NOT NULL,firstSeen INTEGER NOT NULL,lastSeen INTEGER NOT NULL,archived INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS bridge_lives_sid ON bridge_lives(sid);
+CREATE TABLE IF NOT EXISTS bridge_archive_initialized(sid TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS bridge_sharing(uid TEXT PRIMARY KEY,body TEXT NOT NULL);
+`);
+const parse=s=>JSON.parse(s);
+const identity=p=>JSON.stringify([p.username,p.character]);
+const slot=p=>JSON.stringify([p.username,p.slot??p.character,p.slot==null?"legacy":"slot"]);
+const rows=sid=>db.prepare("SELECT * FROM bridge_lives WHERE sid=? ORDER BY firstSeen DESC,rowid DESC").all(sid);
+const rowPlayer=r=>({...parse(r.body),id:r.id,firstSeen:r.firstSeen,lastSeen:r.lastSeen,archived:!!r.archived});
+const merge=(before,after)=>{
+  const {id,firstSeen,lastSeen,archived,...clean}=after;
+  const d=privateDetail(after.detail);
+  const old=privateDetail(before?.detail);
+  return {username:clean.username,character:clean.character,dead:clean.dead===null&&before?.dead!=null?before.dead:clean.dead, ...(clean.slot!=null?{slot:clean.slot}:{}),detail:d?{...d,facts:{...old?.facts,...d.facts}}:old};
+};
+export function recordLives(sid,players,at){
+  if(!Array.isArray(players))return;
+  const prior=rows(sid),used=new Set();
+  const active=prior.filter(r=>!r.archived);
+  for(const p of players){
+    const k=slot(p);
+    const same=active.filter(r=>!used.has(r.id)&&r.slot===k&&identity(parse(r.body))===identity(p));
+    const fallback=active.filter(r=>!used.has(r.id)&&identity(parse(r.body))===identity(p)&&parse(r.body).slot==null);
+    let match=same.length===1?same[0]:p.slot!=null&&fallback.length===1?fallback[0]:null;
+    // Reappearing name after a missing snapshot can reuse its life only if no
+    // newer identity occupied that slot; dead -> alive always starts a new life.
+    if(!match){
+      const last=prior.find(r=>r.slot===k);
+      if(last&&last.archived&&!used.has(last.id)&&identity(parse(last.body))===identity(p))match=last;
+    }
+    if(match&&parse(match.body).dead===true&&p.dead===false)match=null;
+    const id=match?.id||randomUUID();
+    const body=JSON.stringify(merge(match?parse(match.body):null,p));
+    if(match)db.prepare("UPDATE bridge_lives SET slot=?,body=?,lastSeen=?,archived=0 WHERE id=?").run(k,body,Math.max(at,match.lastSeen),id);
+    else db.prepare("INSERT INTO bridge_lives VALUES(?,?,?,?,?,?,0)").run(id,sid,k,body,at,at);
+    used.add(id);
+  }
+  for(const r of active)if(!used.has(r.id))db.prepare("UPDATE bridge_lives SET archived=1 WHERE id=?").run(r.id);
+}
+export function ensureArchive(sid){
+  if(db.prepare("SELECT 1 FROM bridge_archive_initialized WHERE sid=?").get(sid))return;
+  for(const r of db.prepare("SELECT body,at FROM bridge_history WHERE sid=? ORDER BY id").all(sid)){
+    recordLives(sid,parse(r.body),r.at);
+  }
+  const latest=db.prepare("SELECT body,received FROM bridge_sheet WHERE sid=?").get(sid);
+  if(latest)recordLives(sid,parse(latest.body),latest.received);
+  db.prepare("INSERT OR IGNORE INTO bridge_archive_initialized VALUES(?)").run(sid);
+}
+export function archive(sid){ensureArchive(sid);return rows(sid).map(rowPlayer);}
+export function clearArchive(uid,sid){
+  db.prepare("DELETE FROM bridge_lives WHERE sid=?").run(sid);
+  db.prepare("DELETE FROM bridge_archive_initialized WHERE sid=?").run(sid);
+  db.prepare("DELETE FROM bridge_sharing WHERE uid=?").run(uid);
+}
+export const groups=["traits","progress","health","nutrition"];
+export function sharing(uid){
+  const r=db.prepare("SELECT body FROM bridge_sharing WHERE uid=?").get(uid);
+  return r?parse(r.body):{enabled:false,allCharacters:true,lifeIds:[],fields:[]};
+}
+export function saveSharing(uid,config){
+  const link=db.prepare("SELECT sid FROM bridge_links WHERE uid=?").get(uid);
+  if(!link||!config||typeof config.enabled!=="boolean"||typeof config.allCharacters!=="boolean"||!Array.isArray(config.lifeIds)||config.lifeIds.length>1000||!Array.isArray(config.fields)||config.fields.some(f=>!groups.includes(f)))return false;
+  const ids=new Set(archive(link.sid).map(p=>p.id));
+  if(config.lifeIds.some(id=>typeof id!=="string"||!ids.has(id)))return false;
+  const settings={enabled:config.enabled,allCharacters:config.allCharacters,lifeIds:[...new Set(config.lifeIds)],fields:[...new Set(config.fields)]};
+  db.prepare("INSERT OR REPLACE INTO bridge_sharing VALUES(?,?)").run(uid,JSON.stringify(settings));
+  return true;
+}
+export function visitFriend(uid,target){
+  if(typeof target!=="string"||target===uid||target.length>100)return null;
+  const pair=get("carcara_friends",[uid,target].sort().join("|"));
+  if(!pair?.accepted||![pair.sender,pair.recipient].includes(uid)||![pair.sender,pair.recipient].includes(target))return null;
+  const link=db.prepare("SELECT sid FROM bridge_links WHERE uid=?").get(target);
+  const config=sharing(target),nick=inviteLabel(target);
+  if(!link||!config.enabled)return {nick,shared:false,lives:[],fields:[]};
+  const lives=archive(link.sid).filter(p=>config.allCharacters||config.lifeIds.includes(p.id)).map(p=>{
+    const d=privateDetail(p.detail),f=d?.facts||{};
+    const out={id:p.id,character:p.character,dead:p.dead,archived:p.archived,firstSeen:p.firstSeen,lastSeen:p.lastSeen};
+    if(config.fields.includes("traits"))for(const k of ["profession","positive","negative"])if(f[k]!==undefined)out[k]=f[k];
+    if(config.fields.includes("progress")){
+      for(const k of ["hours","kills"])if(f[k]!==undefined)out[k]=f[k];
+      if(d)out.native253={xp:d.xp,levels:d.levels};
+    }
+    if(config.fields.includes("health")&&f.regions)out.regions=f.regions;
+    if(config.fields.includes("nutrition")&&f.nutrition)out.nutrition=f.nutrition;
+    return out;
+  });
+  return {nick,shared:true,lives,fields:config.fields};
+}
