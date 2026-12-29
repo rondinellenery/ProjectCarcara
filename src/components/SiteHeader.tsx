@@ -129,7 +129,7 @@ export function SiteHeader() {
               Início
             </Link>
             <Link to="/jogar" className={navLink}>
-              Jogar agora
+              Tutorial
             </Link>
             <Link to="/jogadores" className={navLink}>
               Sobreviventes
@@ -187,7 +187,7 @@ export function SiteHeader() {
               <nav className="flex flex-col gap-4 px-4 py-4" aria-label="Principal (celular)">
                 {[
                   { to: "/", label: "Início" },
-                  { to: "/jogar", label: "Jogar agora" },
+                  { to: "/jogar", label: "Tutorial" },
                   { to: "/jogadores", label: "Sobreviventes" },
                   ...SERVER_LINKS,
                   ...COMMUNITY_LINKS,
@@ -210,3 +210,4 @@ export function SiteHeader() {
     </div>
   );
 }
+
