@@ -1,6 +1,6 @@
 // Envia telemetria e fichas privadas de SteamIDs já verificados no portal.
 import { createSocket } from "node:dgram";
-import { readPlayers } from "./cloud-career.mjs";
+import { readPlayers, readRoster } from "./cloud-career.mjs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { readFileSync } from "node:fs";
@@ -58,6 +58,7 @@ function envelope(reading,sheets){
   }
   return {reading,readingAgeMs:reading?Math.max(0,Math.floor(delta)):null,sheets};
 }
+let lastRoster=0;
 async function tick(){
   let reading=local(port)||await queryStatus();
   if(reading&&(Date.now()-reading.at>=45000||reading.at>Date.now()+5000))reading=null;
@@ -76,6 +77,17 @@ async function tick(){
     if(list.next!==null&&(!/^7656\d{13}$/.test(list.next)||list.next<=after))throw Error("Paginação inválida.");
     after=list.next;
   }while(after);
+  if(Date.now()-lastRoster>=60000){
+    const roster=readRoster(save);
+    if(roster!==null){
+      for(let i=0;i<roster.length;i+=500){
+        const current=reading&&Date.now()-reading.at<45000?reading:local(port)||await queryStatus();
+        await call("POST","",{...envelope(current,[]),roster:roster.slice(i,i+500)});
+      }
+      lastRoster=Date.now();
+      console.log("Diretório histórico:",roster.length,"nome(s) do jogo.");
+    }
+  }
   console.log(new Date().toLocaleTimeString(),"|",reading?"Servidor confirmado: "+reading.players+"/"+reading.max:"Sem leitura recente do servidor","| SteamIDs consultados:",count,"| Personagens com dados detalhados:",detailed);
 }
 console.log("Carcará: coletor HTTPS iniciado. UDP local:",port,"| Portal:",base.origin);
