@@ -1,4 +1,4 @@
-import { Career, type CareerData } from "./Career";
+import { Career, type CareerData, type Life } from "./Career";
 import type { DirectoryMember } from "@/lib/local";
 import { matchesFriendName } from "@/lib/friend-search";
 import "./career.css";
@@ -29,10 +29,15 @@ import {
 } from "lucide-react";
 import banner from "@/assets/carcara-sertao.jpg";
 import "./survivor.css";
-type Player = { username: string; character: string | null; dead: boolean | null };
+type Player = { username: string; character: string | null; dead: boolean | null; id?: string; archived?: boolean; firstSeen?: number; lastSeen?: number };
+export type ShareField = "traits" | "progress" | "health" | "nutrition";
+export type Sharing = { enabled: boolean; allCharacters: boolean; lifeIds: string[]; fields: ShareField[] };
+export type SharedProfile = { nick: string; shared: boolean; lives: Life[]; fields: ShareField[] };
 type Entry = { id: number; body: string; at: number; actor?: string | null };
 export type Sheet = {
   diagnostic?: string[];
+  sharing?: Sharing;
+  sharedProfile?: SharedProfile;
   career?: CareerData;
   ending?: string;
   created?: number;
@@ -52,7 +57,11 @@ export type RequestData = {
     | "add"
     | "edit"
     | "remove"
-    | "read";
+    | "read"
+    | "sharing"
+    | "visit";
+  config?: Sharing;
+  target?: string;
   id?: number;
   note?: string;
   actor?: string;
@@ -101,7 +110,7 @@ const time = (t: number) =>
     minute: "2-digit",
     timeZone: "America/Fortaleza",
   });
-const life = (p: Player) => (p.dead === null ? "Sem leitura" : p.dead ? "Morto" : "Vivo");
+const life = (p: Player) => (p.dead ? "Morto" : p.archived ? "Arquivado" : p.dead === null ? "Sem leitura" : "Vivo");
 export function events(history: NonNullable<Sheet["history"]>) {
   return history.flatMap((h, i) =>
     h.players.flatMap((p) => {
@@ -139,6 +148,7 @@ function Emblem({ p }: { p: Player }) {
 export function Survivor(props: Props) {
   const { data, uid, save, busy, refresh, profile, preview } = props;
   const [actor, select] = useState("");
+  const [selectedLifeId, setSelectedLifeId] = useState("");
   const [text, write] = useState("");
   const [target, assign] = useState("");
   const [editing, edit] = useState<number | null>(null);
@@ -158,7 +168,7 @@ export function Survivor(props: Props) {
   const notes = journal.filter((n) => !actor || n.actor === actor);
   const logs = events(history).filter((e) => !actor || actor === e.actor);
   const count = props.friends?.filter((f) => f.accepted).length;
-  const alive = players?.filter((p) => p.dead === false).length;
+  const alive = players?.filter((p) => p.dead === false && !p.archived).length;
   const known = players?.filter((p) => p.dead !== null).length;
   const pick = (id: string) => {
     select(id);
@@ -189,6 +199,7 @@ export function Survivor(props: Props) {
           ))}
         </section>
       )}
+      {data?.sharing && !preview && <SharingPanel config={data.sharing} lives={data.career?.lives || []} busy={busy} save={save} />}
       {data?.career && (
         <Career
           uid={uid}
@@ -198,6 +209,7 @@ export function Survivor(props: Props) {
             .filter((f) => f.accepted)
             .map((f) => (f.sender === uid ? f.recipient : f.sender))}
           data={data.career}
+          selectedLifeId={selectedLifeId}
           shareArea={data.career.privateOnly ? undefined : (enabled) => void save({ action: enabled ? "showArea" : "hideArea" })}
           share={(enabled) => void save({ action: enabled ? "publish" : "private" })}
         />
@@ -259,7 +271,7 @@ export function Survivor(props: Props) {
               onClick={async () => {
                 if (
                   confirm(
-                    "Desvincular a Steam e apagar as leituras do histórico? As notas serão mantidas.",
+                    "Desvincular a Steam e apagar as fichas e o histórico preservado? O compartilhamento será revogado. As notas serão mantidas.",
                   )
                 ) {
                   if (await save({ action: "unlink" })) {
@@ -316,7 +328,7 @@ export function Survivor(props: Props) {
         <div className="sv-col">
           <section id="personagens">
             <div className="sv-title">
-              <h2>Meus personagens</h2>
+              <h2>Meus personagens · histórico permanente</h2>
               <button className={"sv-small " + (!actor ? "on" : "")} onClick={() => pick("")}>
                 Todos
               </button>
@@ -327,12 +339,12 @@ export function Survivor(props: Props) {
                   const k = actorKey(p);
                   return (
                     <button
-                      key={k + i}
+                      key={p.id || k + i}
                       aria-pressed={actor === k}
                       className={
                         "sv-card " + (p.dead === false ? "live" : p.dead ? "dead" : "unknown")
                       }
-                      onClick={() => pick(k === actor ? "" : k)}
+                      onClick={() => { pick(k === actor ? "" : k); if(p.id && data?.career){setSelectedLifeId(p.id);document.getElementById("cr")?.scrollIntoView({behavior:"smooth",block:"start"});} }}
                     >
                       <Emblem p={p} />
                       <span className="sv-info">
@@ -341,7 +353,7 @@ export function Survivor(props: Props) {
                           {life(p)}
                         </span>
                         <strong>{label(p)}</strong>
-                        <small>{p.username}</small>
+                        <small>{p.username}{p.archived && " · vida arquivada"}</small>
                       </span>
                       <ArrowRight className="sv-arrow" />
                     </button>
@@ -362,7 +374,7 @@ export function Survivor(props: Props) {
               </div>
             )}
             <p className="sv-help">
-              Estado do último salvamento. Um personagem vivo pode estar desconectado.
+              Cada vida é preservada separadamente. Arquivado não significa necessariamente morto; o estado corresponde à última leitura disponível.
             </p>
           </section>
           <section className="sv-box" id="historico">
@@ -412,7 +424,7 @@ export function Survivor(props: Props) {
             )}
             <p className="sv-help">
               <Clock3 />
-              Horário da leitura. O portal compara os salvamentos enquanto a área está aberta.
+              Horário da leitura do coletor. As fichas arquivadas permanecem disponíveis mesmo após a substituição do slot.
             </p>
           </section>
           <Community {...props} />
@@ -697,7 +709,7 @@ function Community({ uid, cards, friends, social, socialError, preview, director
                 ) : (
                   <>
                     {f.accepted ? (
-                      <span>Amigo</span>
+                      <><span>Amigo</span><a className="sv-btn" href={`/meu-jogo?visita=${encodeURIComponent(target.id)}`}>Visitar ficha <ArrowUpRight size={14} /></a></>
                     ) : f.sender === uid ? (
                       <span>Enviado</span>
                     ) : (
@@ -727,4 +739,66 @@ function Community({ uid, cards, friends, social, socialError, preview, director
       )}
     </section>
   );
+}
+
+
+const SHARE_FIELDS: {id:ShareField; label:string; description:string}[] = [
+  {id:"traits",label:"Características",description:"Profissão e traços identificados"},
+  {id:"progress",label:"Carreira e habilidades",description:"XP, níveis, abates e tempo de sobrevivência"},
+  {id:"health",label:"Saúde",description:"Último estado corporal disponível"},
+  {id:"nutrition",label:"Nutrição",description:"Peso e nutrientes disponíveis"},
+];
+
+function SharingPanel({config,lives,busy,save}:{config:Sharing;lives:Life[];busy:boolean;save:Props["save"]}){
+  const [draft,setDraft]=useState(config);
+  const [message,setMessage]=useState("");
+  useEffect(()=>{setDraft(config)},[JSON.stringify(config)]);
+  const allFields=SHARE_FIELDS.map(f=>f.id);
+  return <section className="sv-box sv-sharing" id="compartilhar">
+    <div className="sv-title"><h2><LockKeyhole/> Compartilhamento com amigos</h2><span className="sv-kicker">{config.enabled?"Compartilhamento ativo":"Ficha privada"}</span></div>
+    <p>Escolha quais personagens e características seus amigos aceitos poderão consultar. Seu diário e seus dados de conta não são compartilhados.</p>
+    <div className="sv-actions">
+      <button className="sv-btn" disabled={busy} onClick={()=>{setDraft({...draft,enabled:false});setMessage("");}}>Manter privado</button>
+      <button className="sv-btn gold" disabled={busy} onClick={()=>{setDraft({enabled:true,allCharacters:true,lifeIds:[],fields:allFields});setMessage("");}}>Compartilhar tudo</button>
+      <button className="sv-btn" disabled={busy} onClick={()=>{setDraft({...draft,enabled:true,allCharacters:false});setMessage("");}}>Personalizar</button>
+    </div>
+    {draft.enabled&&<div className="sv-share-options">
+      <fieldset><legend>Personagens</legend>
+        <label><input type="checkbox" checked={draft.allCharacters} onChange={e=>setDraft({...draft,allCharacters:e.target.checked})}/> Todos, incluindo vidas futuras</label>
+        {!draft.allCharacters&&lives.map(p=>p.id&&<label key={p.id}><input type="checkbox" checked={draft.lifeIds.includes(p.id)} onChange={e=>setDraft({...draft,lifeIds:e.target.checked?[...draft.lifeIds,p.id!]:draft.lifeIds.filter(id=>id!==p.id)})}/> {p.character||"Sem nome"} {p.archived?"· Arquivado":p.dead?"· Morto":""}</label>)}
+      </fieldset>
+      <fieldset><legend>Dados compartilhados</legend>
+        <p className="sv-help">Nome, estado registrado e datas de leitura acompanham os personagens escolhidos.</p>
+        {SHARE_FIELDS.map(f=><label key={f.id}><input type="checkbox" checked={draft.fields.includes(f.id)} onChange={e=>setDraft({...draft,fields:e.target.checked?[...draft.fields,f.id]:draft.fields.filter(v=>v!==f.id)})}/><span>{f.label}<small>{f.description}</small></span></label>)}
+      </fieldset>
+    </div>}
+    <div className="sv-actions">
+      <button className="sv-btn gold" disabled={busy} onClick={async()=>setMessage(await save({action:"sharing",config:draft})?"Preferências salvas.":"Não foi possível salvar as preferências.")}>Salvar compartilhamento</button>
+      {config.enabled&&<button className="sv-btn" disabled={busy} onClick={async()=>{const next={...draft,enabled:false};setDraft(next);setMessage(await save({action:"sharing",config:next})?"Ficha privada novamente.":"Não foi possível revogar o acesso.");}}>Revogar acesso agora</button>}
+    </div>
+    {message&&<p role="status" className="sv-help">{message}</p>}
+  </section>;
+}
+
+export function FriendProfile({profile,loading,error}:{profile?:SharedProfile;loading:boolean;error?:string}){
+  const [selected,select]=useState("");
+  const p=profile?.lives.find(l=>l.id===selected)||profile?.lives[0];
+  const stat=(label:string,n:unknown)=><div className="sv-share-stat" key={label}><span>{label}</span><b>{typeof n==="number"?n.toLocaleString("pt-BR",{maximumFractionDigits:2}):"Sem leitura"}</b></div>;
+  const values=(data:Record<string,number>|undefined)=>data&&Object.keys(data).length?Object.entries(data).map(([k,v])=>stat(k,v)):<p className="sv-help">Nenhuma medição disponível.</p>;
+  return <main className="surv">
+    <a className="sv-btn" href="/meu-jogo#amigos">← Voltar aos meus amigos</a>
+    <header className="sv-box"><p className="sv-kicker">Ficha compartilhada</p><h1>{profile?.nick||"Sobrevivente"}</h1><p>Visualização exclusiva para amizades aceitas.</p></header>
+    {loading?<p>Carregando ficha…</p>:error?<p role="alert" className="sv-box">{error}</p>:!profile?.shared?<p className="sv-box">Este amigo mantém a ficha privada.</p>:<>
+      <section className="sv-box"><div className="sv-title"><h2>Personagens compartilhados</h2><span>{profile.lives.length}</span></div>
+        {!profile.lives.length?<p>Nenhum personagem compartilhado.</p>:<div className="sv-roster">{profile.lives.map(l=><button key={l.id} className={"sv-card "+(l.dead?"dead":l.archived?"unknown":"live")} aria-pressed={p?.id===l.id} onClick={()=>select(l.id||"")}><span className="sv-info"><strong>{l.character||"Sem nome"}</strong><small>{l.dead?"Morto":l.archived?"Arquivado":l.dead===false?"Vivo na última leitura":"Sem leitura"}</small></span><ArrowRight/></button>)}</div>}
+      </section>
+      {p&&<><section className="sv-box"><h2>{p.character||"Sem nome"}</h2><p className="sv-help">{p.firstSeen?"Primeiro registro: "+date(p.firstSeen):""}{p.lastSeen?" · Última leitura: "+date(p.lastSeen):""}</p>
+        {profile.fields.includes("traits")&&<><h3>Características</h3><p>{p.profession||"Profissão sem leitura"}</p><p>{[...(p.positive||[]),...(p.negative||[])].join(" · ")||"Traços sem leitura"}</p></>}
+        {profile.fields.includes("progress")&&<><h3>Carreira</h3><div className="sv-share-grid">{stat("Horas de sobrevivência",p.hours)}{stat("Zumbis eliminados",p.kills)}</div><h3>Níveis de habilidades e XP</h3><div className="sv-share-grid">{p.native253?Object.entries(p.native253.xp).map(([k,v])=><div key={k} className="sv-share-stat"><span>{k}</span><b>Nível {p.native253?.levels[k]??"—"} · {v.toLocaleString("pt-BR",{maximumFractionDigits:2})} XP</b></div>):<p>Sem leitura de habilidades.</p>}</div></>}
+        {profile.fields.includes("health")&&<><h3>Saúde corporal (última leitura)</h3><div className="sv-share-grid">{values(p.regions)}</div></>}
+        {profile.fields.includes("nutrition")&&<><h3>Nutrição</h3><div className="sv-share-grid">{values(p.nutrition)}</div></>}
+        {!profile.fields.length&&<p>Este amigo compartilhou apenas a identificação dos personagens.</p>}
+      </section></>}
+    </>}
+  </main>;
 }
