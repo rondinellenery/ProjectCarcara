@@ -1,5 +1,6 @@
 import { db, all, get, put, del, local, who, origin, json } from "./accounts.mjs";
 import { randomUUID } from "node:crypto";
+import { directory, canInvite, inviteLabel } from "./friend-directory.mjs";
 const allowed = [
   "content_drafts",
   "portal_content",
@@ -35,6 +36,10 @@ export function run(
     if (v.make_public) put("portal_content", d.id, d);
     else del("portal_content", d.id);
     return { data: true };
+  }
+  if(t==="carcara_directory"){
+    check(action==="read");
+    return {data:directory(uid)};
   }
   check(allowed.includes(t));
   const personal = t === "profiles",
@@ -98,14 +103,14 @@ export function run(
   }
   if (friends) {
     const { sender, recipient } = action === "insert" ? v : eq;
-    check(sender !== recipient && [sender, recipient].includes(uid));
+    check(typeof sender==="string" && typeof recipient==="string" && sender !== recipient && [sender, recipient].includes(uid));
     const key = pair(sender, recipient),
       old = get(t, key);
     if (action === "insert") {
       check(
-        !old && sender === uid && get("carcara_cards", sender) && get("carcara_cards", recipient),
+        !old && sender === uid && canInvite(sender,recipient),
       );
-      put(t, key, { sender, recipient, accepted: false });
+      put(t, key, { sender, recipient, accepted: false, senderNick:inviteLabel(sender), recipientNick:inviteLabel(recipient) });
     } else {
       check(old && old.sender === sender && old.recipient === recipient);
       if (action === "delete") del(t, key);
