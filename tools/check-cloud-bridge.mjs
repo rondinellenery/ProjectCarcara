@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {mkdtempSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
+import {DatabaseSync} from "node:sqlite";
+import {readPlayers,buildCareer} from "./cloud-career.mjs";
 const dir=mkdtempSync(join(tmpdir(),"carcara-bridge-"));
 const origin="https://portal.example.invalid", token="a".repeat(64);
 process.env.CARCARA_PUBLIC_ORIGIN=origin;
@@ -35,7 +37,7 @@ test("coletor autenticado, status fresco, vínculo Steam comprovado, fichas isol
   assert.equal((await call(route,{headers:{cookie:alice.cookie+"; "+flow}})).headers.get("location"),"/meu-jogo?steam=ok");
   assert.equal((await call(route,{headers:{cookie:alice.cookie+"; "+flow}})).headers.get("location"),"/meu-jogo?steam=erro");
   assert.deepEqual((await (await call("/api/coleta",{headers:auth})).json()).sids,[sid]);
-  const reading={players:1,max:70,at:Date.now(),names:["Survivor"]},players=[{username:"Survivor",character:"Personagem",dead:false,secret:"ignored"}];
+  const reading={players:1,max:70,at:Date.now(),names:["Survivor"]},players=[{username:"Survivor",character:"Personagem",dead:false,secret:"ignored",detail:{xp:{"Força":67500,"Condicionamento":67500,secret:123},levels:{"Força":6,"Condicionamento":6},facts:{kills:5,hours:24,nutrition:{"Peso (kg)":73},coordinates:[1,2],secret:"ignored"}}}];
   assert.equal((await post("/api/coleta",{reading,sheets:[{sid,players},{sid:"76561198000000002",players}]},auth)).status,200);
   // Um computador cujo relógio difere do servidor ainda envia a idade real da leitura.
   assert.equal((await post("/api/coleta",{reading:{...reading,at:reading.at-3600000},readingAgeMs:200,sheets:[]},auth)).status,200);
@@ -49,6 +51,20 @@ test("coletor autenticado, status fresco, vínculo Steam comprovado, fichas isol
   assert.equal(sheet.players[0].character,"Personagem");
   assert.equal(sheet.players[0].secret,undefined);
   assert.equal(sheet.history.length,1);
+  assert.equal(sheet.career.privateOnly,true);
+  assert.equal(sheet.career.lives[0].native253.levels.Força,6);
+  assert.equal(sheet.career.lives[0].kills,5);
+  assert.equal(sheet.career.lives[0].nutrition["Peso (kg)"],73);
+  assert.equal(sheet.career.lives[0].health,undefined);
+  assert.equal(sheet.career.lives[0].coordinates,undefined);
+  assert.equal(sheet.career.lives[0].native253.xp.secret,undefined);
+  assert.equal(sheet.players[0].detail,undefined);
+  assert.equal(sheet.history[0].players[0].detail,undefined);
+  assert.equal((await (await player(bob,{action:"read"})).json()).career,undefined);
+  assert.equal((await post("/api/coleta",{reading,sheets:[{sid,players:[{...players[0],detail:{...players[0].detail,facts:{kills:6}}}]}]},auth)).status,200);
+  const next=await (await player(alice,{action:"read"})).json();
+  assert.equal(next.career.lives[0].kills,6);
+  assert.equal(next.history.length,1);
   assert.equal((await (await player(bob,{action:"read"})).json()).players,undefined);
   assert.equal((await post("/api/meu-jogo",{action:"read"},{cookie:bob.cookie,origin,"x-conta":alice.id})).status,403);
   assert.equal((await post("/api/coleta",{reading:{...reading,at:Date.now()-60000},sheets:[]},auth)).status,400);
@@ -57,4 +73,24 @@ test("coletor autenticado, status fresco, vínculo Steam comprovado, fichas isol
   await player(alice,{action:"unlink"});
   assert.deepEqual((await (await call("/api/coleta",{headers:auth})).json()).sids,[]);
   assert.equal(db.prepare("SELECT count(*) AS n FROM bridge_history").get().n,0);
+});
+
+test("salvamento realista 253, outra versão e isolamento por Steam",()=>{
+  const file=join(dir,"players.db"),game=new DatabaseSync(file);
+  game.exec("CREATE TABLE networkPlayers(steamid INTEGER,name TEXT,username TEXT,isDead INTEGER,worldversion INTEGER,data BLOB)");
+  // Trecho mínimo de dois blocos XP/níveis, sem contadores ou saúde.
+  const blob=Buffer.from("000000040009537072696e74696e674296000000074669746e6573734783d6000003417865429600000008537472656e6774684783d600000000040009537072696e74696e670000000100074669746e657373000000060003417865000000010008537472656e6774680000000600000000","hex");
+  const insert=game.prepare("INSERT INTO networkPlayers VALUES(?,?,?,?,?,?)");
+  insert.run(BigInt(sid),"A","a",1,253,blob);
+  insert.run(BigInt(sid),"B","a",0,252,blob);
+  insert.run(76561198000000002n,"Outro","b",0,253,blob);
+  game.close();
+  const result=readPlayers(file,[sid])[0];
+  assert.equal(result.players.length,2);
+  const career=buildCareer(result.players);
+  assert.equal(career.lives[0].native253.levels.Força,6);
+  assert.equal(career.lives[0].kills,undefined);
+  assert.equal(career.lives[1].native253,undefined);
+  assert.ok(!JSON.stringify(result).includes("Outro"));
+  assert.ok(!JSON.stringify(result).includes("bytes"));
 });
