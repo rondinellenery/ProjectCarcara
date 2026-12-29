@@ -24,9 +24,9 @@ async function request(input: RequestData, uid: string): Promise<Sheet> {
     },
     body: JSON.stringify(input),
   });
-  if (res.status === 403) throw Error("Entre novamente e abra o portal em http://127.0.0.1:8080.");
+  if (res.status === 403) throw Error("Entre novamente para verificar sua sessão.");
   if (!res.ok || !res.headers.get("content-type")?.includes("application/json"))
-    throw Error("Não foi possível acessar a ficha local. Verifique o portal e a sessão.");
+    throw Error("Não foi possível acessar a ficha. Verifique a sessão e a integração do servidor.");
   return res.json();
 }
 function Game() {
