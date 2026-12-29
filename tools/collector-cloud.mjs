@@ -1,6 +1,6 @@
-// Envia somente telemetria e fichas básicas de SteamIDs já verificados no portal.
+// Envia telemetria e fichas privadas de SteamIDs já verificados no portal.
 import { createSocket } from "node:dgram";
-import { DatabaseSync } from "node:sqlite";
+import { readPlayers } from "./cloud-career.mjs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { readFileSync } from "node:fs";
@@ -48,19 +48,6 @@ async function call(method,query="",payload){
   }
   return r.json();
 }
-function getPlayers(ids) {
-  let db;
-  try{
-    db=new DatabaseSync(save,{readOnly:true});
-    db.exec("PRAGMA busy_timeout=1200");
-    const cols=db.prepare("PRAGMA table_info(networkPlayers)").all().map(r=>r.name.toLowerCase());
-    if(!["steamid","username","isdead"].every(k=>cols.includes(k)))throw Error("schema");
-    const name=cols.includes("name")?"name":"NULL";
-    const stmt=db.prepare("SELECT username,"+name+" AS character,isDead AS dead FROM networkPlayers WHERE CAST(steamid AS TEXT)=? ORDER BY username,character,dead LIMIT 100");
-    return ids.map(sid=>({sid,players:stmt.all(sid).map(r=>({username:String(r.username||"").slice(0,120),character:r.character==null?null:String(r.character).slice(0,180),dead:r.dead===1?true:r.dead===0?false:null}))}));
-  }catch{return ids.map(sid=>({sid,players:null}));}
-  finally{db?.close();}
-}
 function envelope(reading,sheets){
   const delta=reading?Date.now()-reading.at:null;
   if(reading&&(!Number.isFinite(delta)||delta<-5000||delta>=45000))reading=null;
@@ -75,20 +62,21 @@ async function tick(){
   let reading=local(port)||await queryStatus();
   if(reading&&(Date.now()-reading.at>=45000||reading.at>Date.now()+5000))reading=null;
   await call("POST","",envelope(reading,[]));
-  let after="", count=0;
+  let after="", count=0, detailed=0;
   do{
     const list=await call("GET",after?"?after="+encodeURIComponent(after):"");
     if(!Array.isArray(list.sids)||list.sids.length>50||list.sids.some(x=>typeof x!=="string"||!/^7656\d{13}$/.test(x)))throw Error("Lista Steam inválida.");
-    const data=getPlayers(list.sids);
-    for(let i=0;i<data.length;i+=10){
+    const data=readPlayers(save,list.sids);
+    detailed+=data.reduce((n,s)=>n+(s.players||[]).filter(p=>p.detail).length,0);
+    for(let i=0;i<data.length;i+=1){
       const current=reading&&Date.now()-reading.at<45000?reading:local(port)||await queryStatus();
-      await call("POST","",envelope(current,data.slice(i,i+10)));
+      await call("POST","",envelope(current,data.slice(i,i+1)));
     }
     count+=list.sids.length;
     if(list.next!==null&&(!/^7656\d{13}$/.test(list.next)||list.next<=after))throw Error("Paginação inválida.");
     after=list.next;
   }while(after);
-  console.log(new Date().toLocaleTimeString(),"|",reading?"Servidor confirmado: "+reading.players+"/"+reading.max:"Sem leitura recente do servidor","| Fichas consultadas:",count);
+  console.log(new Date().toLocaleTimeString(),"|",reading?"Servidor confirmado: "+reading.players+"/"+reading.max:"Sem leitura recente do servidor","| SteamIDs consultados:",count,"| Personagens com dados detalhados:",detailed);
 }
 console.log("Carcará: coletor HTTPS iniciado. UDP local:",port,"| Portal:",base.origin);
 const once=process.argv.includes("--once");
