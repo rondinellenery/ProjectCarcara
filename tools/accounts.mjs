@@ -1,15 +1,27 @@
 import { DatabaseSync } from "node:sqlite";
 import { randomBytes, randomUUID, createHash } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, isAbsolute } from "node:path";
 import { homedir } from "node:os";
-export const home = join(
+const configuredOrigin = process.env.CARCARA_PUBLIC_ORIGIN?.trim();
+function publicOrigin(value) {
+  if (!value) return null;
+  const url = new URL(value);
+  if (url.protocol !== "https:" || url.origin !== value || url.username || url.password)
+    throw Error("CARCARA_PUBLIC_ORIGIN deve ser uma origem HTTPS sem barra final.");
+  return url.origin;
+}
+export const cloud = publicOrigin(configuredOrigin);
+const cloudDir = process.env.CARCARA_DATA_DIR?.trim();
+if (cloudDir && !isAbsolute(cloudDir)) throw Error("CARCARA_DATA_DIR deve ser absoluto.");
+export const home = cloud && cloudDir ? cloudDir : join(
   process.env.LOCALAPPDATA || homedir(),
   "CarcarasDoSertao70",
-  "PortalGoogle",
+  cloud ? "PortalOnline" : "PortalGoogle",
 );
-export const origin = "http://127.0.0.1:8080",
-  redirect = origin + "/api/conta/google/retorno";
+export const origin = cloud || "http://127.0.0.1:8080";
+export const redirect = origin + "/api/conta/google/retorno";
+export const cloudRequest = Symbol("internal cloud request");
 const random = () => randomBytes(32).toString("base64url");
 const hash = (v) => createHash("sha256").update(v).digest("base64url");
 const cookie = (r, key) =>
@@ -17,14 +29,14 @@ const cookie = (r, key) =>
     ?.split(/; */)
     .find((s) => s.startsWith(key + "="))
     ?.slice(key.length + 1);
-const pending = new Map();
 mkdirSync(home, { recursive: true, mode: 0o700 });
 export const db = new DatabaseSync(join(home, "carcara.sqlite"));
 db.exec(`PRAGMA busy_timeout=3000;
 CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,sub TEXT UNIQUE NOT NULL,email TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions(digest TEXT PRIMARY KEY,uid TEXT,expires INTEGER);
 CREATE TABLE IF NOT EXISTS docs(t TEXT,k TEXT,body TEXT,PRIMARY KEY(t,k));
-CREATE TABLE IF NOT EXISTS pictures(name TEXT PRIMARY KEY,mime TEXT,bytes BLOB);`);
+CREATE TABLE IF NOT EXISTS pictures(name TEXT PRIMARY KEY,mime TEXT,bytes BLOB);
+CREATE TABLE IF NOT EXISTS oauth_pending(state TEXT PRIMARY KEY,browser TEXT NOT NULL,verifier TEXT NOT NULL,until INTEGER NOT NULL);`);
 export function all(t) {
   return db
     .prepare("SELECT body FROM docs WHERE t=?")
@@ -42,6 +54,12 @@ export function del(t, k) {
   db.prepare("DELETE FROM docs WHERE t=? AND k=?").run(t, String(k));
 }
 export function config() {
+  if (cloud) {
+    const client_id = process.env.CARCARA_GOOGLE_CLIENT_ID?.trim();
+    const client_secret = process.env.CARCARA_GOOGLE_CLIENT_SECRET?.trim();
+    return client_id?.endsWith(".apps.googleusercontent.com") && client_secret
+      ? { client_id, client_secret, redirect_uris: [redirect] } : null;
+  }
   try {
     const c = JSON.parse(
       readFileSync(join(home, "google.json"), "utf8").replace(/^\uFEFF/, ""),
@@ -106,6 +124,7 @@ export function json(res, status, data) {
   res.end(JSON.stringify(data));
 }
 export function local(req) {
+  if (cloud) return req[cloudRequest] === true && req.headers.host === new URL(cloud).host;
   return (
     req.headers.host === "127.0.0.1:8080" &&
     ["127.0.0.1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress)
@@ -123,17 +142,18 @@ export function accounts(server, send = fetch) {
       res.end();
     };
     const set = (key, value, age) =>
-      key + "=" + value + "; HttpOnly; SameSite=Lax; Path=/; Max-Age=" + age;
+      key + "=" + value + "; HttpOnly; SameSite=Lax; Path=/; Max-Age=" + age + (cloud ? "; Secure" : "");
     const session = cookie(req, "carcara");
-    for (const [k, f] of pending) if (f.until < Date.now()) pending.delete(k);
+    db.prepare("DELETE FROM oauth_pending WHERE until<=?").run(Date.now());
     try {
       if (req.method === "GET" && url.pathname === "/eu")
         return json(res, 200, { user: who(req), configured: !!c });
       if (req.method === "GET" && url.pathname === "/google/retorno") {
         const state = url.searchParams.get("state"),
-          f = pending.get(state);
-        if (!c || !f || cookie(req, "fluxo") !== f.browser) return go("/auth?erro=sessao");
-        pending.delete(state);
+          browser = cookie(req, "fluxo");
+        if (!c || !state || !browser) return go("/auth?erro=sessao");
+        const f = db.prepare("DELETE FROM oauth_pending WHERE state=? AND browser=? AND until>? RETURNING verifier").get(state, browser, Date.now());
+        if (!f) return go("/auth?erro=sessao");
         res.setHeader("Set-Cookie", set("fluxo", "", 0));
         const code = url.searchParams.get("code");
         if (!code) return go("/auth?erro=cancelado");
@@ -174,7 +194,9 @@ export function accounts(server, send = fetch) {
       const state = random(),
         verifier = random(),
         browser = random();
-      pending.set(state, { browser, verifier, until: Date.now() + 600000 });
+      if (db.prepare("SELECT count(*) AS n FROM oauth_pending").get().n >= 2000)
+        return json(res, 429, { error: "Tente novamente mais tarde." });
+      db.prepare("INSERT INTO oauth_pending VALUES(?,?,?,?)").run(state, browser, verifier, Date.now() + 600000);
       res.setHeader("Set-Cookie", set("fluxo", browser, 600));
       const query = new URLSearchParams({
         client_id: c.client_id,
