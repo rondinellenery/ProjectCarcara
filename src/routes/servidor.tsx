@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { PageHeader, RouteError, RouteNotFound } from "@/components/RouteStates";
 import { ServerPanel } from "@/components/ServerPanel";
@@ -69,6 +69,7 @@ function Servidor() {
       </PageHeader>
       <div className="mx-auto max-w-6xl space-y-12 px-4 py-12">
         <ServerPanel portal={portal} />
+        <Link to="/jogar" className="inline-flex border border-ops bg-olive px-5 py-3 font-semibold text-foreground hover:border-foreground">Como entrar no servidor — tutorial completo</Link>
 
         <div className="grid gap-8 lg:grid-cols-2">
           <section className="panel" aria-labelledby="ficha">
