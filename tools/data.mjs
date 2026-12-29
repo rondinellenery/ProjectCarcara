@@ -150,6 +150,10 @@ export function run(
         row.timezone = "America/Fortaleza";
         row.game = "Project Zomboid";
         for (const field of ["server_name", "build"]) text(row[field], 120);
+        if (row.public_join_password != null) {
+          check(typeof row.public_join_password === "string" && row.public_join_password.length <= 128 && !/[\x00-\x1f\x7f]/.test(row.public_join_password));
+          if (!row.public_join_password) row.public_join_password = null;
+        }
       } else {
         text(row.title, 250);
         if (t !== "maintenances") text(row.body, 30000);
