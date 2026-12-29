@@ -82,7 +82,7 @@ function Index() {
               className="bg-alert px-5 font-semibold text-alert-foreground hover:bg-alert/90"
             >
               <Link to="/jogar">
-                <Play aria-hidden="true" /> Jogar agora
+                <Play aria-hidden="true" /> Como entrar
               </Link>
             </Button>
             <Button asChild size="lg" variant="outline" className="bg-background/65 px-4">
@@ -125,11 +125,10 @@ function Index() {
           <div className="mt-2 divide-y divide-border">
             <Link
               to="/jogar"
-              hash="primeiros-passos"
               className="flex items-center gap-3 py-2.5 text-sm hover:text-ops"
             >
               <BookOpen className="size-4 text-ops" aria-hidden="true" />
-              <span className="flex-1">Guia para iniciantes</span>
+              <span className="flex-1">Tutorial: como entrar no servidor</span>
               <ChevronRight className="size-4" aria-hidden="true" />
             </Link>
             <Link to="/regras" className="flex items-center gap-3 py-2.5 text-sm hover:text-ops">
@@ -196,3 +195,4 @@ function Index() {
     </div>
   );
 }
+
