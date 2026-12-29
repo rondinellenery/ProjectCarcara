@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Survivor, type Sheet, type RequestData } from "@/components/Survivor";
+import { Survivor, FriendProfile, type Sheet, type RequestData } from "@/components/Survivor";
 import { useFriends, db } from "@/components/FriendBadge";
 import { useAuth } from "@/hooks/use-auth";
 import { toast } from "sonner";
@@ -34,6 +34,8 @@ function Game() {
   const client = useQueryClient();
   const key = ["meu-jogo", userId];
 
+  const target = new URLSearchParams(window.location.search).get("visita");
+  const visit = useQuery({queryKey:["visit-friend",userId,target],queryFn:()=>request({action:"visit",target:target!},userId),enabled:!!target,refetchInterval:10000,retry:false});
   const [status, setStatus] = useState(() =>
     new URLSearchParams(window.location.search).get("steam"),
   );
@@ -74,6 +76,7 @@ function Game() {
     queryFn: async () => (await db.from("profiles").select("*").eq("id", userId).single()).data,
   });
   if (!user || user.id !== userId) return <p className="p-10">Verificando sessão…</p>;
+  if(target) return <FriendProfile profile={visit.isError?undefined:visit.data?.sharedProfile} loading={visit.isLoading} error={visit.isError?"Ficha indisponível: é necessário ter uma amizade aceita.":undefined}/>;
   return (
     <Survivor
       key={userId}
