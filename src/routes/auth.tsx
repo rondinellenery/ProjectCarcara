@@ -33,7 +33,7 @@ function Login() {
           {info.isPending ? (
             <p>Conferindo acesso…</p>
           ) : info.isError ? (
-            <p>Abra o portal em http://127.0.0.1:8080 pelo iniciador local.</p>
+            <p>Não foi possível consultar a autenticação. Tente novamente mais tarde.</p>
           ) : info.data?.user ? (
             <Link className="block text-ops underline" to="/meu-jogo">
               Abrir área do sobrevivente
@@ -49,8 +49,7 @@ function Login() {
                 </form>
               ) : (
                 <div className="border border-alert/40 p-4 text-sm" role="status">
-                  Login em configuração. No PC do servidor, abra CONFIGURAR-GOOGLE.cmd e selecione o
-                  JSON do cliente web. Depois atualize esta página.
+                  Login em configuração. O administrador precisa configurar o cliente Google para este ambiente. Depois atualize esta página.
                 </div>
               )}
               <p className="text-sm text-muted-foreground">
