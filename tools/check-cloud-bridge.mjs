@@ -4,7 +4,7 @@ import {mkdtempSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {DatabaseSync} from "node:sqlite";
-import {readPlayers,buildCareer} from "./cloud-career.mjs";
+import {readPlayers,buildCareer,readRoster} from "./cloud-career.mjs";
 const dir=mkdtempSync(join(tmpdir(),"carcara-bridge-"));
 const origin="https://portal.example.invalid", token="a".repeat(64);
 process.env.CARCARA_PUBLIC_ORIGIN=origin;
@@ -100,6 +100,8 @@ test("salvamento realista 253, outra versão e isolamento por Steam",()=>{
   other.prepare("INSERT INTO networkPlayers VALUES(?,?,?,?,?,?)").run(76561198000000003n,"Same","A",0,253,blob);
   other.close();
   assert.deepEqual(readPlayers(file,[sid])[0].verifiedAliases,[]);
+  assert.deepEqual(new Set(readRoster(file)),new Set(["a","b","A"]));
+  assert.equal(readRoster(join(dir,"missing.db")),null);
 });
 
 test("diretório de nomes online verificados, convites sem cartão, conflito e pedidos offline",async()=>{
@@ -140,4 +142,36 @@ test("diretório de nomes online verificados, convites sem cartão, conflito e p
   assert.throws(()=>run(whoUser(a),accept));
   run(whoUser(b),accept);
   assert.equal(run(whoUser(a),{t:"carcara_friends"}).data[0].accepted,true);
+});
+
+test("jogador offline permanece pesquisável e recebe convite antes de voltar ao jogo",async()=>{
+  const a=session("past-a"),b=session("past-b"),other=session("past-other");
+  const aid="76561198000000021",bid="76561198000000022";
+  db.prepare("INSERT INTO bridge_links VALUES(?,?,?)").run(a.id,aid,Date.now());
+  db.prepare("INSERT INTO bridge_links VALUES(?,?,?)").run(b.id,bid,Date.now());
+  const auth={authorization:"Bearer "+token};
+  const reading={players:0,max:70,at:Date.now(),names:[]};
+  const sheet=(sid,username)=>({sid,players:[{username,character:"Private",dead:true}],verifiedAliases:[username]});
+  const payload={reading,sheets:[sheet(aid,"Remetente"),sheet(bid,"Offline Silva")],roster:["Offline Silva","Visitante antigo"]};
+  assert.equal((await post("/api/coleta",payload,auth)).status,200);
+  assert.equal((await post("/api/coleta",{...payload,roster:["x".repeat(121)]},auth)).status,400);
+  const act=(p,input)=>run(who({headers:{cookie:p.cookie}}),input).data;
+  const find=p=>act(p,{t:"carcara_directory"});
+  const result=find(a).find(p=>p.nick==="Offline Silva");
+  assert.equal(result.id,b.id);assert.equal(result.online,false);assert.equal(result.presenceKnown,true);
+  assert.ok(matchesFriendName("off sil",result.nick,result.aliases));
+  assert.equal(find(a).find(p=>p.nick==="Visitante antigo").id,null);
+  // Sem leitura recente, os nomes e associações continuam, mas o status é desconhecido.
+  db.prepare("UPDATE bridge_status SET received=?").run(Date.now()-60000);
+  db.prepare("UPDATE bridge_aliases SET received=?").run(Date.now()-60000);
+  assert.equal(find(a).find(p=>p.id===b.id).presenceKnown,false);
+  assert.equal((await post("/api/coleta",{reading:null,sheets:[{sid:bid,players:null}]},auth)).status,200);
+  assert.equal(find(a).find(p=>p.nick==="Offline Silva").id,b.id);
+  act(a,{t:"carcara_friends",action:"insert",value:{sender:a.id,recipient:b.id}});
+  assert.equal(act(b,{t:"carcara_friends"}).some(f=>f.sender===a.id&&!f.accepted),true);
+  assert.throws(()=>act(a,{t:"carcara_friends",action:"insert",value:{sender:a.id,recipient:other.id}}));
+  // Desvincular revoga a associação; não apaga o nome histórico do jogo.
+  assert.equal((await player(b,{action:"unlink"})).status,200);
+  const detached=find(other).find(p=>p.nick==="Offline Silva");
+  assert.equal(detached.id,null);
 });
