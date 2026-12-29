@@ -1,4 +1,6 @@
 import { Career, type CareerData } from "./Career";
+import type { DirectoryMember } from "@/lib/local";
+import { matchesFriendName } from "@/lib/friend-search";
 import "./career.css";
 import { useEffect, useState, useRef } from "react";
 import {
@@ -65,6 +67,7 @@ type Props = {
   data: Sheet | undefined;
   friends: Pair[] | undefined;
   cards: Card[] | undefined;
+  directory?: DirectoryMember[];
   status: string | null;
   busy: boolean;
   loading: boolean;
@@ -549,25 +552,20 @@ export function Survivor(props: Props) {
     </div>
   );
 }
-function Community({ uid, cards, friends, social, socialError, preview }: Props) {
-  const [query, setQuery] = useState("");
-  const [discover, show] = useState(false);
+function Community({ uid, cards, friends, social, socialError, preview, directory, data }: Props) {
+  const [query, setQuery] = useState(() => typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("amigo") || "");
+  const [discover, show] = useState(() => typeof window !== "undefined" && (window.location.hash === "#amigos" || new URLSearchParams(window.location.search).has("amigo")));
   const [busy, lock] = useState(false);
   const [edit, setEdit] = useState(false);
   const me = cards?.find((c) => c.id === uid);
   const pair = (id: string) => friends?.find((f) => f.sender === id || f.recipient === id);
-  const rows = cards
-    ?.filter(
-      (c) =>
-        c.id !== uid &&
-        (discover || pair(c.id)) &&
-        c.nick.toLocaleLowerCase().includes(query.toLocaleLowerCase()),
-    )
-    .sort(
-      (a, b) =>
-        Number(pair(b.id)?.recipient === uid && !pair(b.id)?.accepted) -
-        Number(pair(a.id)?.recipient === uid && !pair(a.id)?.accepted),
-    );
+  const eligible = !!me || !!data?.ending;
+  const pending = (id: string | null) => !!id && pair(id)?.recipient === uid && !pair(id)?.accepted;
+  const source: DirectoryMember[] = directory ?? (cards || []).map(c => ({ ...c, key:c.id, aliases:[], online:false, publicCard:true }));
+  const rows = source
+    .filter(c => c.id !== uid && (discover || (c.id && pair(c.id))) &&
+      matchesFriendName(query,c.nick,c.aliases))
+    .sort((a,b) => Number(pending(b.id))-Number(pending(a.id)) || Number(b.online)-Number(a.online) || a.nick.localeCompare(b.nick,"pt-BR"));
   async function act(action: Parameters<Props["social"]>[0], c: Card) {
     lock(true);
     try {
@@ -605,7 +603,7 @@ function Community({ uid, cards, friends, social, socialError, preview }: Props)
       ) : (
         <>
           <button className="sv-link" onClick={() => setEdit(!edit)}>
-            {me ? "Editar cartão público" : "Participar da comunidade"} <ChevronDown />
+            {me ? "Editar cartão público" : "Criar cartão público (opcional)"} <ChevronDown />
           </button>
           {edit && (
             <form
@@ -622,8 +620,7 @@ function Community({ uid, cards, friends, social, socialError, preview }: Props)
               }}
             >
               <p>
-                Cartão opcional para outros membros. Seus personagens e seu diário continuam
-                privados.
+                Cartão opcional para outros membros. Nomes online verificados podem ser encontrados mesmo sem cartão. Seus dados de personagem e diário continuam privados.
               </p>
               <label>
                 Apelido público
@@ -661,39 +658,41 @@ function Community({ uid, cards, friends, social, socialError, preview }: Props)
               </div>
             </form>
           )}
-          {discover && (
-            <label className="sv-search">
-              <Search />
-              <input
-                placeholder="Buscar apelido"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </label>
-          )}
+          <label className="sv-search">
+            <Search aria-hidden="true" />
+            <input
+              aria-label="Buscar jogador pelo nome"
+              placeholder="Buscar nome do jogo ou apelido (ex.: Joy)"
+              value={query}
+              onChange={(e) => { setQuery(e.target.value); show(true); }}
+            />
+            {query && <button type="button" className="sv-link" aria-label="Limpar busca" onClick={() => setQuery("")}><X /></button>}
+          </label>
+          {discover && <p className="sv-help">{rows.length} resultado(s) · Jogadores online aparecem primeiro. Para adicionar uma conta sem cartão público, ela precisa ter a Steam vinculada e o nome confirmado pelo servidor.</p>}
+          {discover && !eligible && <p className="sv-help">Vincule sua Steam na área do sobrevivente ou publique um cartão para enviar pedidos.</p>}
           {!rows?.length && (
             <p className="sv-help">
               {discover
-                ? "Nenhum outro cartão encontrado."
-                : "Ainda não há amigos ou pedidos. Use Encontrar para procurar jogadores."}
+                ? "Nenhum jogador encontrado. Tente apenas uma parte do nome."
+                : "Ainda não há amigos ou pedidos. Use Encontrar ou digite um nome."}
             </p>
           )}
           {rows?.map((c) => {
-            const f = pair(c.id);
+            const f = c.id ? pair(c.id) : undefined;
+            const target: Card | null = c.id ? {id:c.id,nick:c.nick,stage:c.stage,skill:c.skill} : null;
             return (
-              <div className="sv-member" key={c.id}>
+              <div className="sv-member" key={c.key}>
                 <div>
                   <b>{c.nick}</b>
-                  <p>
-                    {c.stage}
-                    {c.skill && " · " + c.skill}
-                  </p>
+                  {c.online && <small className="sv-online">● Online no jogo</small>}
+                  {c.aliases.filter(n=>n!==c.nick).length>0 && <p>No jogo: {c.aliases.filter(n=>n!==c.nick).join(", ")}</p>}
+                  {(c.stage || c.skill) && <p>{[c.stage,c.skill].filter(Boolean).join(" · ")}</p>}
                 </div>
-                {!me ? (
-                  <small>Publique seu cartão para enviar pedidos.</small>
+                {!target ? (
+                  <small className="sv-help">Conta ainda não confirmada no portal</small>
                 ) : !f ? (
-                  <button className="sv-btn" disabled={busy} onClick={() => act("invite", c)}>
-                    Adicionar
+                  <button className="sv-btn" disabled={busy || !eligible} onClick={() => act("invite", target)}>
+                    <UserPlus /> Adicionar
                   </button>
                 ) : (
                   <>
@@ -705,7 +704,7 @@ function Community({ uid, cards, friends, social, socialError, preview }: Props)
                       <button
                         className="sv-btn gold"
                         disabled={busy}
-                        onClick={() => act("accept", c)}
+                        onClick={() => act("accept", target)}
                       >
                         Aceitar
                       </button>
@@ -714,7 +713,7 @@ function Community({ uid, cards, friends, social, socialError, preview }: Props)
                       className="sv-link"
                       disabled={busy}
                       onClick={() => {
-                        if (!f.accepted || confirm("Desfazer amizade?")) void act("remove", c);
+                        if (!f.accepted || confirm("Desfazer amizade?")) void act("remove", target);
                       }}
                     >
                       {f.accepted ? "Desfazer" : f.sender === uid ? "Cancelar" : "Recusar"}
