@@ -16,6 +16,7 @@ const schema = z.object({
   build: z.string().trim().min(1, "Informe a versão").max(40),
   max_players: z.coerce.number().int().min(1, "Mínimo de 1 jogador").max(500),
   server_address: z.string().trim().max(120),
+  public_join_password: z.string().max(128).refine((v) => !/[\x00-\x1f\x7f]/.test(v), "Senha inválida"),
   steam_port: port,
   udp_port: port,
   discord_url: z.string().trim().max(200).refine((v) => v === "" || /^https:\/\/(discord\.gg|discord\.com)\//.test(v), "Use um link https://discord.gg/… ou https://discord.com/…"),
@@ -47,6 +48,7 @@ export function SettingsTab() {
       build: s.build,
       max_players: String(s.max_players),
       server_address: s.server_address ?? "",
+      public_join_password: s.public_join_password ?? "",
       steam_port: String(s.steam_port),
       udp_port: String(s.udp_port),
       discord_url: s.discord_url ?? "",
@@ -59,7 +61,7 @@ export function SettingsTab() {
     mutationFn: async (v: z.infer<typeof schema>) => {
       const { error: err } = await store
         .from("server_settings")
-        .update({ ...v, server_address: v.server_address || null, discord_url: v.discord_url || null, alert_message: v.alert_message || null })
+        .update({ ...v, server_address: v.server_address || null, public_join_password: v.public_join_password || null, discord_url: v.discord_url || null, alert_message: v.alert_message || null })
         .eq("id", true);
       if (err) throw err;
     },
@@ -100,6 +102,10 @@ export function SettingsTab() {
           {text("server_address", "Endereço IP público ou domínio", { placeholder: "Ainda não divulgado" })}
           {text("steam_port", "Porta de conexão", { type: "number" })}
           {text("udp_port", "Porta UDP", { type: "number" })}
+          <div className="space-y-1 sm:col-span-2">
+            {text("public_join_password", "Senha pública de entrada no servidor", { maxLength: 128, autoComplete: "off", placeholder: "Deixe em branco para não divulgar" })}
+            <p className="text-sm text-muted-foreground">Esta senha será visível a qualquer visitante no guia Jogar agora. Use somente a senha compartilhada dos jogadores, nunca uma senha de administrador, Steam ou Google. Alterar este campo não altera a senha no jogo.</p>
+          </div>
           <div className="sm:col-span-2">{text("discord_url", "Link de convite do Discord", { placeholder: "https://discord.gg/…" })}</div>
         </div>
         <p className="text-sm text-muted-foreground">
