@@ -217,7 +217,8 @@ export function ServerPanel({ portal }: { portal: Portal }) {
                   <span className="grid size-9 shrink-0 place-items-center rounded-sm bg-olive/70 text-ops">
                     <UserRound className="size-4" aria-hidden="true" />
                   </span>
-                  <span className="min-w-0 flex-1 break-words font-medium">{name}</span>
+                  <a href={`/meu-jogo?amigo=${encodeURIComponent(name)}#amigos`} className="min-w-0 flex-1 break-words font-medium hover:text-ops hover:underline" aria-label={`Encontrar ${name} na área de amigos`}>{name}</a>
+                  <a href={`/meu-jogo?amigo=${encodeURIComponent(name)}#amigos`} className="grid size-8 shrink-0 place-items-center rounded border border-ops/40 text-ops hover:bg-ops/20" title="Encontrar jogador" aria-label={`Adicionar ou encontrar ${name}`}><UserPlus className="size-4" aria-hidden="true" /></a>
                   <span className="flex shrink-0 items-center gap-1.5 text-xs text-ops">
                     <span className="size-1.5 rounded-full bg-ops" aria-hidden="true" /> Online
                   </span>
@@ -250,7 +251,7 @@ export function ServerPanel({ portal }: { portal: Portal }) {
               <ArrowUpRight className="size-4" aria-hidden="true" />
             </Link>
             <p className="mt-2 text-xs text-muted-foreground">
-              Os perfis são autodeclarados; o apelido não comprova a conta do jogo.
+              Clique no nome ou no ícone de amizade para procurar o jogador no portal.
             </p>
           </div>
         </section>
