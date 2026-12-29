@@ -37,7 +37,11 @@ test("coletor autenticado, status fresco, vínculo Steam comprovado, fichas isol
   assert.deepEqual((await (await call("/api/coleta",{headers:auth})).json()).sids,[sid]);
   const reading={players:1,max:70,at:Date.now(),names:["Survivor"]},players=[{username:"Survivor",character:"Personagem",dead:false,secret:"ignored"}];
   assert.equal((await post("/api/coleta",{reading,sheets:[{sid,players},{sid:"76561198000000002",players}]},auth)).status,200);
+  // Um computador cujo relógio difere do servidor ainda envia a idade real da leitura.
+  assert.equal((await post("/api/coleta",{reading:{...reading,at:reading.at-3600000},readingAgeMs:200,sheets:[]},auth)).status,200);
+  assert.equal((await post("/api/coleta",{reading,readingAgeMs:60000,sheets:[]},auth)).status,400);
   const pub=await (await call("/api/carcara-local")).json();
+  assert.ok(pub.readingAgeMs>=200&&pub.readingAgeMs<5000);
   assert.equal(pub.reading.players,1);
   assert.ok(!JSON.stringify(pub).includes(sid));
   const sheet=await (await player(alice,{action:"read"})).json();
