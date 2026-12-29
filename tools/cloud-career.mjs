@@ -1,0 +1,58 @@
+// Projeção privada e limitada dos dados reconhecidos no salvamento 253.
+// Não inclui BLOBs, coordenadas, IDs de terceiros ou estado inventado.
+import { DatabaseSync } from "node:sqlite";
+import { decode253 } from "./skills253.mjs";
+import { skills } from "./skill-labels.mjs";
+const skillNames=Object.values(skills);
+const nutrients=["Peso (kg)","Calorias","Proteínas (g)","Gorduras (g)","Carboidratos (g)"];
+const parts=["Mão esquerda","Mão direita","Antebraço esquerdo","Antebraço direito","Braço esquerdo","Braço direito","Tronco superior","Tronco inferior","Cabeça","Pescoço","Virilha","Coxa esquerda","Coxa direita","Perna esquerda","Perna direita","Pé esquerdo","Pé direito"];
+const valid=(v,min,max)=>typeof v==="number"&&Number.isFinite(v)&&v>=min&&v<=max;
+const obj=(v)=>v!==null&&typeof v==="object"&&!Array.isArray(v);
+const stats=(v,keys,min,max,integer=false)=>Object.fromEntries(keys.flatMap(k=>obj(v)&&Object.hasOwn(v,k)&&valid(v[k],min,max)&&(!integer||Number.isInteger(v[k]))?[[k,v[k]]]:[]));
+export function privateDetail(native) {
+  if(!obj(native))return null;
+  const xp=stats(native.xp,skillNames,0,1e7),levels=stats(native.levels,skillNames,0,10,true);
+  if(!Object.hasOwn(xp,"Força")||!Object.hasOwn(xp,"Condicionamento")||!Object.keys(levels).length||!Object.keys(levels).every(k=>Object.hasOwn(xp,k)))return null;
+  const f=obj(native.facts)?native.facts:{};
+  const facts={};
+  if(valid(f.hours,0,1e6))facts.hours=f.hours;
+  if(valid(f.kills,0,1e7)&&Number.isSafeInteger(f.kills))facts.kills=f.kills;
+  if(f.profession==="Bombeiro")facts.profession=f.profession;
+  const traits=(v,allowed)=>Array.isArray(v)?allowed.filter(t=>v.includes(t)):[];
+  const positive=traits(f.positive,["Em forma","Robusto","Passos suaves","Visão de águia"]);
+  const negative=traits(f.negative,["Desorganizado","Sede elevada"]);
+  if(positive.length)facts.positive=positive;
+  if(negative.length)facts.negative=negative;
+  const nutrition=stats(f.nutrition,nutrients,-20000,20000);
+  if(Object.hasOwn(nutrition,"Peso (kg)")&&!valid(nutrition["Peso (kg)"],20,300))delete nutrition["Peso (kg)"];
+  if(Object.keys(nutrition).length)facts.nutrition=nutrition;
+  const regions=stats(f.regions,parts,0,100);
+  if(Object.keys(regions).length===parts.length)facts.regions=regions;
+  return {xp,levels,facts};
+}
+export function readPlayers(save,ids) {
+  let db;
+  try{
+    db=new DatabaseSync(save,{readOnly:true});
+    db.exec("PRAGMA busy_timeout=1200");
+    const cols=db.prepare("PRAGMA table_info(networkPlayers)").all().map(r=>r.name.toLowerCase());
+    if(!["steamid","username","isdead"].every(k=>cols.includes(k)))throw Error("schema");
+    const name=cols.includes("name")?"name":"NULL";
+    const blob=cols.includes("worldversion")&&cols.includes("data")?", worldversion, CASE WHEN worldversion=253 AND length(data)<=524288 THEN data END AS bytes":"";
+    const stmt=db.prepare("SELECT username,"+name+" AS character,isDead AS dead"+blob+" FROM networkPlayers WHERE CAST(steamid AS TEXT)=? ORDER BY username,character,dead LIMIT 100");
+    return ids.map(sid=>({sid,players:stmt.all(sid).map(r=>{
+      let detail=null;
+      try{detail=privateDetail(decode253(r.bytes,r.worldversion));}catch{}
+      return {username:String(r.username||"").slice(0,120),character:r.character==null?null:String(r.character).slice(0,180),dead:r.dead===1?true:r.dead===0?false:null,detail};
+    })}));
+  }catch{return ids.map(sid=>({sid,players:null}));}
+  finally{db?.close();}
+}
+export function basic(p){return {username:p.username,character:p.character,dead:p.dead};}
+export function buildCareer(players) {
+  if(!players?.some(p=>privateDetail(p.detail)))return undefined;
+  return {privateOnly:true,shared:false,visitors:[],lives:players.map(p=>{
+    const d=privateDetail(p.detail);
+    return {...basic(p),...(d?{...d.facts,experimental:true,native253:{xp:d.xp,levels:d.levels}}:{})};
+  })};
+}
