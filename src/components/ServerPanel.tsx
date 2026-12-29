@@ -89,7 +89,14 @@ export function ServerPanel({ portal }: { portal: Portal }) {
         signal: AbortSignal.timeout(6000),
       });
       if (!res.ok) throw new Error("Consulta do servidor indisponível");
-      return (await res.json()) as { port: number; reading: unknown };
+      const data = (await res.json()) as { port: number; reading: unknown; readingAgeMs?: number | null };
+      // A idade reportada pelo portal é independente do fuso/relógio do navegador.
+      if (data.reading && typeof data.reading === "object" &&
+          typeof data.readingAgeMs === "number" &&
+          Number.isFinite(data.readingAgeMs) && data.readingAgeMs >= 0) {
+        data.reading = { ...data.reading, at: Date.now() - data.readingAgeMs };
+      }
+      return data;
     },
   });
   const live = status.isError ? null : freshReading(status.data?.reading, now?.getTime() ?? null);
