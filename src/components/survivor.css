@@ -615,3 +615,16 @@
 .sv-member>.sv-help{max-width:13rem;text-align:right;}
 
 .sv-offline{display:block;color:var(--muted,#a5a79d);font-size:0.75rem;margin-top:0.2rem;}
+
+.sv-sharing p{margin:8px 0;}
+.sv-sharing .sv-actions{flex-wrap:wrap;}
+.sv-share-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin:16px 0;}
+.sv-share-options fieldset{padding:12px;border:1px solid var(--edge);min-width:0;}
+.sv-share-options legend{padding:0 6px;font-weight:600;}
+.sv-share-options label{display:flex;align-items:flex-start;gap:8px;margin:10px 0;}
+.sv-share-options input{width:auto;flex:none;accent-color:var(--leaf);}
+.sv-share-options small{display:block;color:#a5a79d;font-size:12px;}
+.sv-share-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin:12px 0 20px;}
+.sv-share-stat{display:flex;flex-direction:column;gap:4px;padding:12px;border:1px solid var(--edge);min-width:0;overflow-wrap:anywhere;}
+.sv-share-stat span{color:#a5a79d;font-size:12px;}
+.sv-member{flex-wrap:wrap;}
