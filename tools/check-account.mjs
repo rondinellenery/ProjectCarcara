@@ -111,3 +111,20 @@ test("perfis isolados, administração protegida e aceite exclusivo do destinat�
   run(b, accept);
   assert.equal(run(a, { t }).data[0].accepted, true);
 });
+
+test("senha de entrada é pública somente quando configurada por administrador", async () => {
+  const { portal } = await import("./public.mjs");
+  const u = who({ headers: { cookie: "carcara=" + signIn({ ...google, sub: "join-test" }) } });
+  const update = { t: "server_settings", action: "update", eq: { id: true } };
+  assert.equal(portal().settings.public_join_password, null);
+  assert.throws(() => run(u, { ...update, value: { public_join_password: "test-player-password" } }));
+  const admin = { ...u, admin: true };
+  assert.throws(() => run(admin, { ...update, value: { public_join_password: "a".repeat(129) } }));
+  assert.throws(() => run(admin, { ...update, value: { public_join_password: 123 } }));
+  run(admin, { ...update, value: { public_join_password: "test-player-password" } });
+  assert.equal(portal().settings.public_join_password, "test-player-password");
+  run(admin, { ...update, value: { server_name: "Updated server" } });
+  assert.equal(portal().settings.public_join_password, "test-player-password");
+  run(admin, { ...update, value: { public_join_password: null } });
+  assert.equal(portal().settings.public_join_password, null);
+});
