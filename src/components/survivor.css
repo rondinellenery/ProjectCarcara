@@ -609,3 +609,7 @@
     background: linear-gradient(90deg, #101511 5%, rgba(16, 21, 17, 0.85) 42%, transparent 84%);
   }
 }
+
+.sv-online{display:block;color:var(--color-ops,#a8c885);font-size:0.75rem;margin-top:0.2rem;}
+.sv-member>div{min-width:0;overflow-wrap:anywhere;}
+.sv-member>.sv-help{max-width:13rem;text-align:right;}
