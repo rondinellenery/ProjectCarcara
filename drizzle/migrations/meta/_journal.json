@@ -1,0 +1,55 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1798112479588,
+      "tag": "0000_fase1_fundacao",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798112642050,
+      "tag": "0001_proprietario_por_email",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798113266030,
+      "tag": "0002_restringe_leitura_perfis",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798113618752,
+      "tag": "0003_fundacao_conteudo_checklist",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798113957633,
+      "tag": "0004_rascunhos_sem_acesso_anonimo",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798299936309,
+      "tag": "0005_scope_portal_image_reads_to_exact_objects",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798300001972,
+      "tag": "0006_private_portal_images_with_server_signed_publication",
+      "breakpoints": true
+    }
+  ]
+}

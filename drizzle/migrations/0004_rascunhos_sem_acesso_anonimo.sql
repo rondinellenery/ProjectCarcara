@@ -1,0 +1,1 @@
+REVOKE ALL ON public.content_drafts FROM anon;

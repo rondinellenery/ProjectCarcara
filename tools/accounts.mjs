@@ -1,0 +1,194 @@
+import { DatabaseSync } from "node:sqlite";
+import { randomBytes, randomUUID, createHash } from "node:crypto";
+import { mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { homedir } from "node:os";
+export const home = join(
+  process.env.LOCALAPPDATA || homedir(),
+  "CarcarasDoSertao70",
+  "PortalGoogle",
+);
+export const origin = "http://127.0.0.1:8080",
+  redirect = origin + "/api/conta/google/retorno";
+const random = () => randomBytes(32).toString("base64url");
+const hash = (v) => createHash("sha256").update(v).digest("base64url");
+const cookie = (r, key) =>
+  r.headers.cookie
+    ?.split(/; */)
+    .find((s) => s.startsWith(key + "="))
+    ?.slice(key.length + 1);
+const pending = new Map();
+mkdirSync(home, { recursive: true, mode: 0o700 });
+export const db = new DatabaseSync(join(home, "carcara.sqlite"));
+db.exec(`PRAGMA busy_timeout=3000;
+CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,sub TEXT UNIQUE NOT NULL,email TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sessions(digest TEXT PRIMARY KEY,uid TEXT,expires INTEGER);
+CREATE TABLE IF NOT EXISTS docs(t TEXT,k TEXT,body TEXT,PRIMARY KEY(t,k));
+CREATE TABLE IF NOT EXISTS pictures(name TEXT PRIMARY KEY,mime TEXT,bytes BLOB);`);
+export function all(t) {
+  return db
+    .prepare("SELECT body FROM docs WHERE t=?")
+    .all(t)
+    .map((r) => JSON.parse(r.body));
+}
+export function get(t, k) {
+  const r = db.prepare("SELECT body FROM docs WHERE t=? AND k=?").get(t, String(k));
+  return r && JSON.parse(r.body);
+}
+export function put(t, k, data) {
+  db.prepare("INSERT OR REPLACE INTO docs VALUES(?,?,?)").run(t, String(k), JSON.stringify(data));
+}
+export function del(t, k) {
+  db.prepare("DELETE FROM docs WHERE t=? AND k=?").run(t, String(k));
+}
+export function config() {
+  try {
+    const c = JSON.parse(
+      readFileSync(join(home, "google.json"), "utf8").replace(/^\uFEFF/, ""),
+    ).web;
+    if (
+      c?.client_id?.endsWith(".apps.googleusercontent.com") &&
+      c.client_secret &&
+      c.redirect_uris?.includes(redirect)
+    )
+      return c;
+  } catch {}
+  return null;
+}
+export function who(req) {
+  const sid = cookie(req, "carcara");
+  if (!sid) return null;
+  const u = db
+    .prepare(
+      "SELECT users.* FROM sessions JOIN users ON users.id=sessions.uid WHERE digest=? AND expires>?",
+    )
+    .get(hash(sid), Date.now());
+  if (!u) return null;
+  const owner = get("system", "owner")?.id === u.id;
+  const roles = [
+    "player",
+    ...all("user_roles")
+      .filter((r) => r.user_id === u.id)
+      .map((r) => r.role),
+  ];
+  if (owner) roles.push("owner");
+  return { id: u.id, email: u.email, roles, owner, admin: owner || roles.includes("admin") };
+}
+export function signIn(profile) {
+  if (
+    profile?.email_verified !== true ||
+    typeof profile.email !== "string" ||
+    !profile.email.includes("@") ||
+    typeof profile.sub !== "string" ||
+    !profile.sub ||
+    profile.sub.length > 255
+  )
+    throw Error("Conta inválida");
+  const uid = db.prepare("SELECT id FROM users WHERE sub=?").get(profile.sub)?.id || randomUUID();
+  db.prepare(
+    "INSERT INTO users VALUES(?,?,?) ON CONFLICT(sub) DO UPDATE SET email=excluded.email",
+  ).run(uid, profile.sub, profile.email);
+  if (!get("profiles", uid))
+    put("profiles", uid, {
+      id: uid,
+      nickname: "Sobrevivente " + uid.slice(0, 6),
+      character_name: null,
+      created_at: new Date().toISOString(),
+      preparation_checklist: [],
+    });
+  const sid = random();
+  db.prepare("DELETE FROM sessions WHERE expires<=?").run(Date.now());
+  db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(hash(sid), uid, Date.now() + 43200000);
+  return sid;
+}
+export function json(res, status, data) {
+  res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+  res.end(JSON.stringify(data));
+}
+export function local(req) {
+  return (
+    req.headers.host === "127.0.0.1:8080" &&
+    ["127.0.0.1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress)
+  );
+}
+export function accounts(server, send = fetch) {
+  server.middlewares.use("/api/conta", async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    if (!local(req)) return json(res, 403, {});
+    const url = new URL(req.url, origin),
+      c = config();
+    const go = (Location) => {
+      res.writeHead(303, { Location });
+      res.end();
+    };
+    const set = (key, value, age) =>
+      key + "=" + value + "; HttpOnly; SameSite=Lax; Path=/; Max-Age=" + age;
+    const session = cookie(req, "carcara");
+    for (const [k, f] of pending) if (f.until < Date.now()) pending.delete(k);
+    try {
+      if (req.method === "GET" && url.pathname === "/eu")
+        return json(res, 200, { user: who(req), configured: !!c });
+      if (req.method === "GET" && url.pathname === "/google/retorno") {
+        const state = url.searchParams.get("state"),
+          f = pending.get(state);
+        if (!c || !f || cookie(req, "fluxo") !== f.browser) return go("/auth?erro=sessao");
+        pending.delete(state);
+        res.setHeader("Set-Cookie", set("fluxo", "", 0));
+        const code = url.searchParams.get("code");
+        if (!code) return go("/auth?erro=cancelado");
+        const response = await send("https://oauth2.googleapis.com/token", {
+          method: "POST",
+          redirect: "error",
+          signal: AbortSignal.timeout(12000),
+          body: new URLSearchParams({
+            code,
+            client_id: c.client_id,
+            client_secret: c.client_secret,
+            redirect_uri: redirect,
+            grant_type: "authorization_code",
+            code_verifier: f.verifier,
+          }),
+        });
+        if (!response.ok) return go("/auth?erro=credencial");
+        const { access_token } = await response.json();
+        if (!access_token) throw Error();
+        const info = await send("https://openidconnect.googleapis.com/v1/userinfo", {
+          headers: { Authorization: "Bearer " + access_token },
+          redirect: "error",
+          signal: AbortSignal.timeout(10000),
+        });
+        if (!info.ok) throw Error();
+        const sid = signIn(await info.json());
+        if (session) db.prepare("DELETE FROM sessions WHERE digest=?").run(hash(session));
+        res.setHeader("Set-Cookie", [set("fluxo", "", 0), set("carcara", sid, 43200)]);
+        return go("/meu-jogo");
+      }
+      if (req.method !== "POST" || req.headers.origin !== origin) return json(res, 403, {});
+      if (url.pathname === "/sair") {
+        if (session) db.prepare("DELETE FROM sessions WHERE digest=?").run(hash(session));
+        res.setHeader("Set-Cookie", [set("carcara", "", 0), set("fluxo", "", 0)]);
+        return json(res, 200, { ok: true });
+      }
+      if (url.pathname !== "/google" || !c) return go("/auth?erro=credencial");
+      const state = random(),
+        verifier = random(),
+        browser = random();
+      pending.set(state, { browser, verifier, until: Date.now() + 600000 });
+      res.setHeader("Set-Cookie", set("fluxo", browser, 600));
+      const query = new URLSearchParams({
+        client_id: c.client_id,
+        redirect_uri: redirect,
+        response_type: "code",
+        scope: "openid email",
+        prompt: "select_account",
+        state,
+        code_challenge: hash(verifier),
+        code_challenge_method: "S256",
+      });
+      go("https://accounts.google.com/o/oauth2/v2/auth?" + query);
+    } catch {
+      return go("/auth?erro=google");
+    }
+  });
+}

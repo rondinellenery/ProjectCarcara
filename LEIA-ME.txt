@@ -1,0 +1,46 @@
+ATUALIZAÇÃO | ÁREA DO SOBREVIVENTE
+Se o login já funcionava no Portal Independente, não é necessário importar o JSON de novo.
+1. Pare só o terminal do portal antigo com Ctrl+C. Deixe o gerenciador e o jogo abertos.
+2. Extraia este ZIP em uma pasta nova e execute ABRIR-PORTAL.cmd com o mesmo usuário do Windows.
+3. Na janela do navegador usada para entrar pelo Google, abra http://127.0.0.1:8080/meu-jogo
+4. Uma sessão ainda válida funciona automaticamente. Se ela expirou ou a janela anônima foi fechada, faça login pelo Google com a mesma conta. Não existe senha extra do portal.
+5. Selecione uma ficha para ver apenas o histórico e notas daquele personagem. Todos volta à visão geral. O histórico registra mudanças no estado salvo, sem inferir ações que o banco não informa. As notas antigas ficam em Geral. Use o lápis para associá-las a um personagem.
+6. A seção Amigos dá acesso a convites, pedidos e à busca. O cartão público é opcional e serve apenas para participar da comunidade.
+7. Os dados ficam fora da pasta do site. A atualização adiciona uma coluna ao diário sem apagar as linhas. O diretório de backup está descrito ao fim deste guia. Não mova seu google.json para a pasta do site.
+As seções seguintes são para instalação do zero ou consulta.
+ 
+CARCARÁ DO SERTÃO | PORTAL INDEPENDENTE • WINDOWS
+================================================
+
+1. ABRIR O PORTAL
+Mantenha o servidor do jogo e o Playit em funcionamento. Pare apenas o terminal do portal antigo com Ctrl+C. Extraia esta versão em uma pasta nova. Não copie .env, node_modules nem o banco de versões anteriores.
+Use Node.js 24 ou 26 e Bun. Dê dois cliques em ABRIR-PORTAL.cmd. A primeira instalação baixa dependências. Mantenha essa janela aberta. Se o navegador não abrir, visite http://127.0.0.1:8080/auth
+A página inicial funciona sem credencial Google. Use sempre 127.0.0.1 na porta 8080 para o retorno e os cookies funcionarem.
+
+2. CRIAR A CREDENCIAL UMA VEZ
+Entre no Google Cloud Console com a conta que controlará o projeto.
+https://console.cloud.google.com/
+Crie ou selecione um projeto seu, por exemplo Carcara do Sertao.
+Em Google Auth Platform, se solicitado, configure informações da marca com o nome do portal e e-mail de suporte e contato. Para jogadores externos à sua organização, escolha público Externo. Enquanto estiver em Teste, adicione a conta que usará no primeiro teste em Público > Usuários de teste, se essa opção estiver disponível.
+https://console.cloud.google.com/auth/clients
+Em Clientes, procure Criar cliente. Escolha Aplicativo da Web e dê o nome Carcara local.
+Em URIs de redirecionamento autorizados, adicione exatamente a linha abaixo, sem barra no fim.
+http://127.0.0.1:8080/api/conta/google/retorno
+O formulário envia a solicitação ao servidor local. Não é necessário adicionar uma origem JavaScript para este fluxo.
+Crie o cliente e baixe imediatamente o arquivo JSON com a credencial web. Guarde esse arquivo em pasta privada fora do projeto. Não copie a chave para o navegador, chat, Git ou pasta public.
+Execute CONFIGURAR-GOOGLE.cmd e selecione o JSON. Se o retorno foi alterado, baixe o JSON atualizado. Atualize a página de login e escolha Continuar com o Google. A conta é aberta no primeiro acesso e reconhecida pelo identificador Google nos próximos. O portal solicita apenas identificação e e-mail. A sessão dura até 12 horas. Não há senha local, senha da Steam nem recuperação por e-mail neste portal.
+Se aparecer redirect_uri_mismatch, compare a linha de retorno com a do cliente web. Se aparecer access_denied, confira a conta de teste e o público selecionado. Se o arquivo não for aceito, confira se o JSON inclui web, client_id, client_secret e redirect_uris. O configurador armazena as configurações na pasta do usuário do Windows.
+Referência https://developers.google.com/identity/protocols/oauth2/web-server
+
+3. PROPRIETÁRIO DA INSTALAÇÃO
+Depois de entrar com sua conta, execute DEFINIR-PROPRIETARIO.cmd no computador que administra o portal. Digite o endereço Google usado, confira e digite SIM para atribuir a propriedade. Recarregue a página. O utilitário substitui o proprietário se já houver outro. Não compartilhe o acesso ao perfil do Windows.
+O primeiro jogador não vira administrador. O proprietário pode atribuir papéis no painel. Notícias, regras, amizades, histórico e contas começam em uma base nova. Confira em Administração > Configurações o endereço de conexão, nome, versão e capacidade. Os valores iniciais são os informados anteriormente, sem confirmação automática do endereço externo.
+
+4. VINCULAR O JOGO
+Em Meu jogo, clique em Vincular Steam. Confira steamcommunity.com e autorize com a conta que usa no servidor. O e-mail Google pode ser o mesmo endereço da Steam. A Steam confirma o SteamID separadamente. As fichas são privadas, e publicar um cartão da comunidade é opcional.
+A consulta usa somente leitura de %LOCALAPPDATA%\CarcarasDoSertao70\Dados-Principal\Saves\Multiplayer\Carcaras70\players.db e requer networkPlayers com steamid, username e isDead. Se o identificador estiver ausente, a ficha não adivinha o personagem. O histórico registra mudanças observadas com a página aberta e não recupera eventos anteriores. As notas são manuais. O contador UDP 52500 independe da ficha. A lista nominal e o mapa precisam de uma leitura recente do console. A edição não gera essa leitura nem inventa XP, abates ou localização.
+
+5. PRIVACIDADE E BACKUP
+Os arquivos carcara.sqlite, fichas.sqlite e google.json ficam em %LOCALAPPDATA%\CarcarasDoSertao70\PortalGoogle. Pare o portal antes de copiar a pasta para backup privado. A credencial fica em arquivo local e deve ser protegida como senha. Esta edição não altera as contas, a pasta de jogo nem o banco anterior. O portal local não depende do serviço de contas anterior.
+Este pacote é para validação no próprio PC. Não exponha o Vite, o gerenciador ou as bases SQLite pelo túnel do jogo. Para acesso público será necessário preparar um servidor web HTTPS, cookies seguros e retornos do Google e Steam para o domínio real. O build isolado não inclui as APIs locais servidas pelo iniciador.
+Testes após instalar dependências: bun run test, node --test tools/check-account.mjs tools/check-game.mjs, bunx tsc --noEmit e bun run build.

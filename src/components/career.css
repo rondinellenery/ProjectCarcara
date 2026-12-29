@@ -1,0 +1,471 @@
+@font-face {
+  font-family: Carcara;
+  src: url(/Oswald_700Bold.ttf);
+}
+.cr {
+  --gold: #eab04b;
+  --leaf: #b5d885;
+  --line: #383e35;
+  --paper: #f3eedf;
+  color: var(--paper);
+  font:
+    14px/1.5 Arial,
+    sans-serif;
+  margin: 22px auto;
+  width: 100%;
+  max-width: 1180px;
+  scroll-margin: 80px;
+}
+.cr * {
+  box-sizing: border-box;
+}
+.cr button,
+.cr-top span,
+.cr-actions,
+.cr-top,
+.cr-line,
+.cr-select,
+.cr-kpis div,
+.cr h3,
+.cr-traits,
+.cr nav {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.cr button {
+  color: var(--paper);
+  font: inherit;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+  padding: 9px 0;
+}
+.cr button svg {
+  width: 16px;
+  height: 16px;
+}
+.cr button:hover,
+.cr button[aria-pressed="true"] {
+  color: var(--gold);
+}
+.cr button:focus-visible {
+  outline: 2px solid var(--gold);
+}
+.cr-top,
+.cr-line {
+  justify-content: space-between;
+}
+.cr-top {
+  margin-bottom: 12px;
+  color: #ccd0c1;
+  font: 12px monospace;
+  flex-wrap: wrap;
+}
+.cr-top svg,
+.cr h3 svg,
+.cr-top strong {
+  color: var(--gold);
+}
+.cr-hero {
+  background:
+    linear-gradient(90deg, #10150ff2, transparent 74%),
+    url(/sertao.webp) center 30% / cover;
+  border: 1px solid #59523e;
+  position: relative;
+  padding: 38px 34px;
+  min-height: 290px;
+  display: flex;
+  align-items: center;
+}
+.cr-hero > div {
+  width: 100%;
+}
+.cr-hero label {
+  position: absolute;
+  bottom: 8px;
+  right: 12px;
+  font: 11px monospace;
+  color: #faf5de;
+  background: #111a;
+  padding: 3px;
+}
+.cr small,
+.cr-kpis span {
+  display: block;
+  font: 12px/1.5 monospace;
+  letter-spacing: 0.07em;
+  color: #c7caba;
+  text-transform: uppercase;
+}
+.cr-hero small > span {
+  color: #161d10;
+  background: var(--leaf);
+  padding: 4px 9px;
+  font-weight: bold;
+}
+.cr-hero small > .fallen {
+  background: #f49e7d;
+}
+.cr h2,
+.cr h3,
+.cr-kpis b,
+.cr-row b {
+  font:
+    normal 23px/1.15 Carcara,
+    Impact,
+    sans-serif;
+  letter-spacing: 0.012em;
+  text-transform: uppercase;
+  margin: 0;
+}
+.cr h2 {
+  font-size: clamp(44px, 5.6vw, 78px);
+  margin: 12px 0 18px;
+  overflow-wrap: anywhere;
+}
+.cr-traits,
+.cr-actions {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cr-traits b {
+  font-size: 13px;
+  color: var(--leaf);
+  background: #222a20cc;
+  border: 1px solid #49523c;
+  padding: 3px 10px;
+}
+.cr-traits .bad {
+  color: #efab94;
+  background: #31211d;
+  border-color: #5a4337;
+}
+.cr-select {
+  overflow: auto;
+  margin-top: 29px;
+  max-width: 67%;
+  padding-bottom: 4px;
+}
+.cr-select button,
+.cr-actions button {
+  background: #121610ed;
+  border: 1px solid var(--line);
+  padding: 8px 14px;
+  white-space: nowrap;
+}
+.cr-select button[aria-pressed="true"],
+.cr-actions button[aria-pressed="true"] {
+  border-color: var(--gold);
+  background: #352c1b;
+}
+.cr-select small,
+.cr-row small {
+  font-size: 10px;
+  margin-top: 2px;
+}
+.cr-face {
+  flex: none;
+  width: 37px;
+  height: 40px;
+  background: url(/retratos.webp) 0 0/200% 200%;
+  border-radius: 2px;
+}
+.cr-face.blank {
+  background: #343d2c;
+  display: grid;
+  place-items: center;
+  font: 21px Carcara;
+}
+.cr-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border: 1px solid var(--line);
+  border-top: 0;
+  background: #1c211a;
+}
+.cr-kpis div {
+  padding: 19px 22px;
+  gap: 16px;
+  border-right: 1px solid var(--line);
+}
+.cr-kpis svg {
+  width: 26px;
+  height: 26px;
+  color: var(--gold);
+  flex: none;
+}
+.cr-kpis b {
+  display: block;
+  color: var(--paper);
+  font-size: 29px;
+  margin-top: 5px;
+  text-transform: none;
+}
+.cr nav {
+  gap: 24px;
+  overflow: auto;
+  margin: 9px 0 18px;
+  border-bottom: 1px solid var(--line);
+}
+.cr nav button {
+  font: 17px Carcara;
+  text-transform: uppercase;
+  padding: 15px 0;
+  border-bottom: 3px solid transparent;
+}
+.cr nav button[aria-pressed="true"] {
+  border-color: var(--gold);
+}
+.cr-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.cr-panel {
+  background: #191e18;
+  padding: 20px 24px;
+  border: 1px solid var(--line);
+  position: relative;
+}
+.cr-panel:before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: -1px;
+  width: 14px;
+  height: 14px;
+  border-top: 2px solid var(--gold);
+  border-left: 2px solid var(--gold);
+}
+.cr h3 {
+  margin: 4px 0 16px;
+  font-size: 21px;
+}
+.cr h3:not(:first-child) {
+  margin-top: 24px;
+}
+.cr-line,
+.cr-row {
+  border-bottom: 1px solid #30372d !important;
+  width: 100%;
+  padding: 9px 0;
+  color: #c2c7bc;
+}
+.cr-line b {
+  color: #f0efdf;
+  text-align: right;
+}
+.cr-row span {
+  flex: 1;
+}
+.cr-row b {
+  font-size: 18px;
+  text-transform: none;
+  color: var(--leaf);
+}
+.cr-panel > button:not(.cr-row) {
+  margin-top: 10px;
+  color: var(--gold);
+}
+.cr-bar {
+  display: grid;
+  grid-template-columns: 38% 1fr auto;
+  align-items: center;
+  gap: 12px;
+  margin: 15px 0;
+  color: #d8dccc;
+}
+.cr-bar i,
+.cr-bar em {
+  display: block;
+  background: #343b31;
+  height: 7px;
+  border-radius: 1px;
+}
+.cr-bar em {
+  background: var(--leaf);
+}
+.cr-bar b {
+  font: 14px monospace;
+  color: var(--paper);
+  min-width: 44px;
+  text-align: right;
+}
+.cr-actions {
+  margin-bottom: 14px;
+}
+.cr p {
+  margin: 12px 0;
+  color: #bdc3b4;
+  font-size: 13px;
+}
+.cr-map {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  background: repeating-radial-gradient(
+    ellipse at 40% 80%,
+    #293229,
+    #293229 7px,
+    #454b3a 8px,
+    #293229 9px
+  );
+}
+.cr-map b {
+  padding: 25px 0;
+  text-align: center;
+  border: 1px dashed #aaa6;
+  font: 13px monospace;
+}
+.cr-map .active {
+  background: #d59b37bb;
+  color: #111;
+}
+@media (max-width: 820px) {
+  .cr-kpis {
+    grid-template-columns: 1fr 1fr;
+  }
+  .cr-grid {
+    grid-template-columns: 1fr;
+  }
+  .cr-kpis div {
+    padding: 13px;
+    gap: 10px;
+  }
+  .cr-kpis span {
+    font-size: 10px;
+  }
+  .cr-kpis b {
+    font-size: 24px;
+  }
+  .cr-select {
+    max-width: 100%;
+  }
+  .cr-hero {
+    padding: 30px 16px;
+    background-position: 72% center;
+  }
+  .cr-hero h2 {
+    max-width: 68%;
+    text-shadow: 0 3px 5px #111;
+  }
+  .cr-hero small {
+    text-shadow: 0 1px 3px #111;
+  }
+  .cr-hero small > span {
+    text-shadow: none;
+  }
+  .cr-panel {
+    padding: 17px;
+  }
+  .cr nav {
+    gap: 18px;
+    flex-wrap: wrap;
+    padding-bottom: 7px;
+  }
+  .cr nav button {
+    font-size: 15px;
+    padding: 3px 0;
+  }
+  .cr-hero label {
+    font-size: 9px;
+  }
+  .cr-map b {
+    font-size: 11px;
+  }
+  .cr-kpis svg {
+    width: 19px;
+  }
+}
+.cr-photo {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  margin-bottom: 14px;
+}
+.cr-photo label {
+  cursor: pointer;
+  color: var(--gold);
+  position: relative;
+  display: inline-block;
+  overflow: hidden;
+}
+.cr-photo input {
+  opacity: 0;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  cursor: pointer;
+}
+.cr-photo small {
+  font-size: 10px;
+}
+.cr-photo label:focus-within {
+  outline: 2px solid var(--gold);
+}
+.cr-step {
+  padding: 13px 0;
+  border-bottom: 1px solid var(--line);
+}
+.cr-step > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.cr-step strong,
+.cr-step > div span:last-child {
+  color: var(--gold);
+}
+.cr-step span {
+  font-size: 12px;
+}
+.cr-step small {
+  font-size: 10px;
+  margin-top: 4px;
+}
+.cr-step progress {
+  display: block;
+  width: 100%;
+  height: 9px;
+  appearance: none;
+  border: 0;
+  background: #383f35;
+  margin: 9px 0;
+}
+.cr-step progress::-webkit-progress-bar {
+  background: #383f35;
+}
+.cr-step progress::-webkit-progress-value {
+  background: var(--leaf);
+}
+.cr-step progress::-moz-progress-bar {
+  background: var(--leaf);
+}
+.cr .cr-unread {
+  font-size: 11px;
+  color: #ced0be;
+  font-weight: 400;
+}
+.cr .cr-hint {
+  padding: 10px 12px;
+  background: #1e241b;
+  border-left: 2px solid var(--leaf);
+}
+.cr .cr-hero {
+  background-position: center 14%;
+}
+.cr .cr-actions select,
+.cr .cr-actions input {
+  background: #131a13;
+  color: var(--paper);
+  border: 1px solid var(--line);
+  padding: 8px;
+  max-width: 100%;
+}
+.cr-map-dialog{margin:auto;width:min(1400px,96vw);max-width:96vw;max-height:95dvh;padding:16px;background:#151b14;color:#f4efdc;border:1px solid #8c8659;overscroll-behavior:contain}
+.cr-map-dialog::backdrop{background:#040704eb}
+.cr-map-dialog .cr-actions{display:flex;flex-wrap:wrap;gap:6px}
+.cr-map-dialog img{max-width:none}

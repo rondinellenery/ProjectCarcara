@@ -1,0 +1,24 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { facts253 } from "./facts253.mjs";
+test("contadores em layout sintético com roupa, truncamento e campos inválidos", () => {
+  const b = Buffer.alloc(240);
+  b.fill(255, 4, 12);
+  b.writeDoubleBE(0.5, 108);
+  b.writeInt32BE(0, 116);
+  b[120] = 1;
+  b.writeUInt16BE(9, 121);
+  b.write("base:belt", 123);
+  const pos = 142;
+  for (const offset of [23, 27, 31]) b.writeFloatBE(1, pos + offset);
+  b.writeFloatBE(73, pos + 16);
+  b.writeUInt16BE(3, pos + 35);
+  b.write("abc", pos + 37);
+  const p = facts253(b, 0, 0);
+  assert.equal(p.kills, 0);
+  assert.equal(p.hours, 0.5);
+  assert.equal(p.nutrition["Peso (kg)"], 73);
+  assert.equal(facts253(b.subarray(0, 150), 0, 0), undefined);
+  b.writeDoubleBE(NaN, 108);
+  assert.equal(facts253(b, 0, 0), undefined);
+});

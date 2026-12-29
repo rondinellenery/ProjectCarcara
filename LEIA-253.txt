@@ -1,0 +1,9 @@
+PORTAL CARCARÁ • LEITOR EXPERIMENTAL 253
+Este pacote atualiza apenas o site. Deixe o servidor e seu gerenciador em funcionamento.
+Extraia o ZIP numa pasta nova. Pare só o terminal do site antigo (porta 8080) com Ctrl+C.
+Execute ABRIR-PORTAL.cmd na nova pasta usando a mesma conta Windows.
+Entre em http://127.0.0.1:8080/meu-jogo com a conta do portal vinculada à Steam.
+Selecione o personagem e abra Habilidades. Compare com o personagem dentro do jogo após um salvamento.
+Carcara-Ficha.html é só demonstração. Não instale mods para este teste.
+A leitura experimental é privada, em modo somente leitura. Só reconhece blocos compatíveis com a estrutura observada nos trechos do formato 253. Não decodifica o salvamento inteiro. A tabela experimental usa os valores do bloco, sem subtrair o XP inicial. Se houver outras fontes, as barras priorizam os níveis já informados por elas. Um traço representa nível desconhecido. A ausência de retorno não é evidência de perda do personagem.
+Se a tabela não aparecer, rode VERIFICAR-HABILIDADES.cmd. Esse diagnóstico mostra apenas números de registro, versão, estado e quantidades de campos reconhecidos. Não envie o banco de dados.

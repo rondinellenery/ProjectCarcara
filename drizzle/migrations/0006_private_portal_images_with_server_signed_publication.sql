@@ -1,0 +1,4 @@
+ALTER POLICY "Read referenced portal images" ON storage.objects USING (false);
+ALTER POLICY "Read portal images as member" ON storage.objects USING (objects.bucket_id = 'portal-images' AND (SELECT auth.uid()) IS NOT NULL AND (SELECT public.is_admin((SELECT auth.uid()))));
+COMMENT ON POLICY "Read referenced portal images" ON storage.objects IS 'Direct anonymous storage reads disabled. Published editorial images are signed server-side only after exact public-reference validation.';
+COMMENT ON POLICY "Read portal images as member" ON storage.objects IS 'Direct reads require a signed-in administrator. Ordinary members use server-validated temporary links for published images.';
