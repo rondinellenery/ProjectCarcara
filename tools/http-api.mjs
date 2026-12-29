@@ -1,6 +1,7 @@
 import { Readable } from "node:stream";
 import { accounts, cloud, cloudRequest } from "./accounts.mjs";
 import { dataApi } from "./data.mjs";
+import { handleBridge } from "./cloud-bridge.mjs";
 
 const routes = new Map();
 const server = { middlewares: { use: (prefix, handle) => routes.set(prefix, handle) } };
@@ -10,6 +11,8 @@ dataApi(server);
 const unavailable = (message, status = 503) => Response.json({ error: message }, { status, headers: { "Cache-Control": "no-store" } });
 
 export async function handleCloudApi(request) {
+  const bridge = await handleBridge(request);
+  if (bridge) return bridge;
   const url = new URL(request.url);
   const prefix = [...routes.keys()].find((p) => url.pathname === p || url.pathname.startsWith(p + "/"));
   if (!prefix) return null;
