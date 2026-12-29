@@ -5,6 +5,7 @@ if (!get("server_settings", true))
     game: "Project Zomboid",
     server_name: "Project Zomboid Carcaras do sertao",
     server_address: "edu-helper.tun.ply.gg",
+    public_join_password: null,
     steam_port: 52500,
     udp_port: 52501,
     max_players: 70,
