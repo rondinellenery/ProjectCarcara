@@ -1,5 +1,6 @@
 import { randomBytes, timingSafeEqual, createHash } from "node:crypto";
 import { db, cloud, who } from "./accounts.mjs";
+import { basic, privateDetail, buildCareer } from "./cloud-career.mjs";
 const endpoint = "https://steamcommunity.com/openid/login";
 const ns = "http://specs.openid.net/auth/2.0";
 const maxAge = 50000;
@@ -50,12 +51,15 @@ function sheet(uid) {
   if(!link)return {journal,diagnostic:[status?"Servidor conectado ao coletor.":"Aguardando leitura recente do coletor.","Vincule sua Steam para localizar os personagens."]};
   const r=db.prepare("SELECT body,received FROM bridge_sheet WHERE sid=?").get(link.sid);
   const fresh=r&&Date.now()-r.received<120000;
-  const players=fresh?JSON.parse(r.body):null;
+  const records=fresh?JSON.parse(r.body):null;
+  const players=records?.map(basic)??null;
+  const career=buildCareer(records);
   const history=db.prepare("SELECT body,at FROM bridge_history WHERE sid=? ORDER BY id DESC LIMIT 30").all(link.sid).map(r=>({at:r.at,players:JSON.parse(r.body)}));
-  return {journal,ending:link.sid.slice(-4),created:link.created,players,history,diagnostic:[
+  return {journal,ending:link.sid.slice(-4),created:link.created,players,history,career,diagnostic:[
     status?"Servidor conectado ao coletor.":"Aguardando leitura recente do coletor.",
     players===null?"Aguardando leitura do salvamento para esta Steam.":players.length+" personagem(ns) identificado(s) para esta Steam.",
-    "Homologação: ficha básica, histórico e diário. Carreira detalhada e mapa serão integrados depois."
+    career ? career.lives.filter(p=>p.native253).length+" personagem(ns) com leitura experimental de XP e níveis do salvamento 253. Outros dados dependem da leitura disponível." : "Aguardando leitura detalhada compatível do salvamento. Ficha básica disponível.",
+    "Mapa, compartilhamento de carreira e telemetria avançada ao vivo ainda não integrados."
   ]};
 }
 async function verifySteam(q, expected, send) {
@@ -112,13 +116,14 @@ export async function handleBridge(req,send=fetch) {
         db.prepare("INSERT OR REPLACE INTO bridge_status VALUES(1,?,?)").run(JSON.stringify(normalized),now);
         for(const {sid,players} of payload.sheets){
           if(!db.prepare("SELECT 1 FROM bridge_links WHERE sid=?").get(sid))continue;
-          const p=players===null?null:players.map(x=>({username:x.username,character:x.character,dead:x.dead}));
+          const p=players===null?null:players.map(x=>({...basic(x),detail:privateDetail(x.detail)}));
           const raw=JSON.stringify(p);
           db.prepare("INSERT OR REPLACE INTO bridge_sheet VALUES(?,?,?)").run(sid,raw,now);
           if(p===null)continue;
+          const historyRaw=JSON.stringify(p.map(basic));
           const last=db.prepare("SELECT body FROM bridge_history WHERE sid=? ORDER BY id DESC LIMIT 1").get(sid);
-          if(last?.body!==raw){
-            db.prepare("INSERT INTO bridge_history(sid,body,at) VALUES(?,?,?)").run(sid,raw,now);
+          if(last?.body!==historyRaw){
+            db.prepare("INSERT INTO bridge_history(sid,body,at) VALUES(?,?,?)") .run(sid,historyRaw,now);
             db.prepare("DELETE FROM bridge_history WHERE sid=? AND id NOT IN (SELECT id FROM bridge_history WHERE sid=? ORDER BY id DESC LIMIT 30)").run(sid,sid);
           }
         }
