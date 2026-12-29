@@ -293,6 +293,7 @@ export type Database = {
           max_players: number
           opening_time: string
           server_address: string | null
+          public_join_password?: string | null
           server_name: string
           steam_port: number
           timezone: string
@@ -311,6 +312,7 @@ export type Database = {
           max_players?: number
           opening_time?: string
           server_address?: string | null
+          public_join_password?: string | null
           server_name?: string
           steam_port?: number
           timezone?: string
@@ -328,6 +330,7 @@ export type Database = {
           max_players?: number
           opening_time?: string
           server_address?: string | null
+          public_join_password?: string | null
           server_name?: string
           steam_port?: number
           timezone?: string
