@@ -41,7 +41,11 @@ function queryStatus(){
 }
 async function call(method,query="",payload){
   const r=await fetch(base.origin+"/api/coleta"+query,{method,headers,redirect:"error",signal:AbortSignal.timeout(12000),...(payload?{body:JSON.stringify(payload)}:{})});
-  if(!r.ok)throw Error("HTTP "+r.status+" na coleta. Confira a implantação e o token.");
+  if(!r.ok){
+    let detail="";
+    try{const err=await r.json();if(typeof err.error==="string")detail=": "+err.error.slice(0,250);}catch{}
+    throw Error("HTTP "+r.status+" "+method+" /api/coleta"+detail);
+  }
   return r.json();
 }
 function getPlayers(ids) {
@@ -57,10 +61,20 @@ function getPlayers(ids) {
   }catch{return ids.map(sid=>({sid,players:null}));}
   finally{db?.close();}
 }
+function envelope(reading,sheets){
+  const delta=reading?Date.now()-reading.at:null;
+  if(reading&&(!Number.isFinite(delta)||delta<-5000||delta>=45000))reading=null;
+  if(reading){
+    const max=Number(reading.max),players=Number(reading.players);
+    if(!Number.isSafeInteger(max)||!Number.isSafeInteger(players)||max<1||max>500||players<0||players>max)reading=null;
+    else reading={...reading,max,players};
+  }
+  return {reading,readingAgeMs:reading?Math.max(0,Math.floor(delta)):null,sheets};
+}
 async function tick(){
   let reading=local(port)||await queryStatus();
   if(reading&&(Date.now()-reading.at>=45000||reading.at>Date.now()+5000))reading=null;
-  await call("POST","",{reading,sheets:[]});
+  await call("POST","",envelope(reading,[]));
   let after="", count=0;
   do{
     const list=await call("GET",after?"?after="+encodeURIComponent(after):"");
@@ -68,7 +82,7 @@ async function tick(){
     const data=getPlayers(list.sids);
     for(let i=0;i<data.length;i+=10){
       const current=reading&&Date.now()-reading.at<45000?reading:local(port)||await queryStatus();
-      await call("POST","",{reading:current,sheets:data.slice(i,i+10)});
+      await call("POST","",envelope(current,data.slice(i,i+10)));
     }
     count+=list.sids.length;
     if(list.next!==null&&(!/^7656\d{13}$/.test(list.next)||list.next<=after))throw Error("Paginação inválida.");
