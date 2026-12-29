@@ -1,5 +1,5 @@
 import { facts253 } from "./facts253.mjs";
-import { skills } from "./samples.mjs";
+import { skills } from "./skill-labels.mjs";
 // Hipótese restrita a dois blocos contíguos da versão 253. Recusa variações ambíguas.
 export function decode253(bytes, version) {
   if (
