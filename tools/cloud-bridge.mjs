@@ -1,0 +1,167 @@
+import { randomBytes, timingSafeEqual, createHash } from "node:crypto";
+import { db, cloud, who } from "./accounts.mjs";
+const endpoint = "https://steamcommunity.com/openid/login";
+const ns = "http://specs.openid.net/auth/2.0";
+const maxAge = 50000;
+const token = () => randomBytes(32).toString("hex");
+const sidValid = (v) => typeof v === "string" && /^7656\d{13}$/.test(v);
+const digest = (v) => createHash("sha256").update(v).digest();
+const eqToken = (v, expected) => typeof v === "string" && v.length <= 256 && timingSafeEqual(digest(v), digest(expected));
+const json = (data, status = 200) => Response.json(data, {status, headers:{"Cache-Control":"no-store","Referrer-Policy":"no-referrer"}});
+const redirect = (location, cookie) => new Response(null,{status:303,headers:{Location:location,"Cache-Control":"no-store","Referrer-Policy":"no-referrer",...(cookie?{"Set-Cookie":cookie}:{})}});
+const flowCookie = (v, age) => "carcara_cloud_steam="+v+"; Path=/api/meu-jogo/voltar; HttpOnly; Secure; SameSite=Lax; Max-Age="+age;
+const strings=(a,max,n)=>Array.isArray(a)&&a.length<=max&&a.every(v=>typeof v==="string"&&v.trim()&&v.length<=n);
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS bridge_status(id INTEGER PRIMARY KEY CHECK(id=1),body TEXT,received INTEGER);
+CREATE TABLE IF NOT EXISTS bridge_links(uid TEXT PRIMARY KEY,sid TEXT UNIQUE NOT NULL,created INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS bridge_sheet(sid TEXT PRIMARY KEY,body TEXT,received INTEGER);
+CREATE TABLE IF NOT EXISTS bridge_history(id INTEGER PRIMARY KEY, sid TEXT NOT NULL,body TEXT NOT NULL,at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS bridge_flow(state TEXT PRIMARY KEY,browser TEXT NOT NULL,uid TEXT NOT NULL,until INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS bridge_notes(id INTEGER PRIMARY KEY,uid TEXT NOT NULL,body TEXT NOT NULL,at INTEGER NOT NULL,actor TEXT);
+`);
+
+function normalizedReading(r, now) {
+  if (r===null) return null;
+  if (!r||!Number.isSafeInteger(r.players)||!Number.isSafeInteger(r.max)||r.players<0||r.max<1||r.max>500||r.players>r.max||!Number.isFinite(r.at)||r.at>now+5000||now-r.at>=maxAge) return null;
+  return {players:r.players,max:r.max,at:r.at,
+    ...(strings(r.names,500,120)&&r.names.length===r.players?{names:r.names}:{}),
+    ...(strings(r.mods,3000,180)?{mods:[...new Set(r.mods)]}:{})};
+}
+function playersValid(p) {
+  return p===null||Array.isArray(p)&&p.length<=100&&p.every(x=>x&&typeof x.username==="string"&&x.username.length<=120&&(x.character===null||typeof x.character==="string"&&x.character.length<=180)&&[true,false,null].includes(x.dead));
+}
+async function body(req,max) {
+  if (Number(req.headers.get("content-length")||0)>max) throw Error("body");
+  const reader=req.body?.getReader();
+  if(!reader)throw Error("body");
+  const pieces=[];let n=0;
+  try{for(;;){const {done,value}=await reader.read();if(done)break;n+=value.byteLength;if(n>max){await reader.cancel();throw Error("body");}pieces.push(Buffer.from(value));}}finally{reader.releaseLock();}
+  return JSON.parse(Buffer.concat(pieces).toString("utf8"));
+}
+function readStatus() {
+  const r=db.prepare("SELECT body,received FROM bridge_status WHERE id=1").get();
+  return r&&Date.now()-r.received<maxAge?normalizedReading(JSON.parse(r.body),Date.now()):null;
+}
+function sheet(uid) {
+  const link=db.prepare("SELECT sid,created FROM bridge_links WHERE uid=?").get(uid);
+  const journal=db.prepare("SELECT id,body,at,actor FROM bridge_notes WHERE uid=? ORDER BY id DESC LIMIT 100").all(uid);
+  const status=readStatus();
+  if(!link)return {journal,diagnostic:[status?"Servidor conectado ao coletor.":"Aguardando leitura recente do coletor.","Vincule sua Steam para localizar os personagens."]};
+  const r=db.prepare("SELECT body,received FROM bridge_sheet WHERE sid=?").get(link.sid);
+  const fresh=r&&Date.now()-r.received<120000;
+  const players=fresh?JSON.parse(r.body):null;
+  const history=db.prepare("SELECT body,at FROM bridge_history WHERE sid=? ORDER BY id DESC LIMIT 30").all(link.sid).map(r=>({at:r.at,players:JSON.parse(r.body)}));
+  return {journal,ending:link.sid.slice(-4),created:link.created,players,history,diagnostic:[
+    status?"Servidor conectado ao coletor.":"Aguardando leitura recente do coletor.",
+    players===null?"Aguardando leitura do salvamento para esta Steam.":players.length+" personagem(ns) identificado(s) para esta Steam.",
+    "Homologação: ficha básica, histórico e diário. Carreira detalhada e mapa serão integrados depois."
+  ]};
+}
+async function verifySteam(q, expected, send) {
+  const get=k=>q.get("openid."+k);
+  if(new Set(q.keys()).size!==q.size||get("ns")!==ns||get("mode")!=="id_res"||get("op_endpoint")!==endpoint||get("return_to")!==expected||get("identity")!==get("claimed_id"))return;
+  const id=/^https:\/\/steamcommunity\.com\/openid\/id\/(7656\d{13})$/.exec(get("claimed_id"))?.[1];
+  const signed=(get("signed")||"").split(",");
+  const stamp=Date.parse((get("response_nonce")||"").slice(0,20));
+  if(!id||!Number.isFinite(stamp)||Math.abs(Date.now()-stamp)>300000||!get("sig")||!["op_endpoint","claimed_id","identity","return_to","response_nonce","assoc_handle"].every(k=>signed.includes(k)&&get(k)))return;
+  const payload=new URLSearchParams([...q].filter(([k])=>k.startsWith("openid.")));
+  payload.set("openid.mode","check_authentication");
+  const r=await send(endpoint,{method:"POST",body:payload,redirect:"error",signal:AbortSignal.timeout(8000)});
+  if(r.ok&&/^is_valid:true\r?$/m.test(await r.text()))return id;
+}
+export async function handleBridge(req,send=fetch) {
+  const url=new URL(req.url), path=url.pathname;
+  if(!["/api/carcara-local","/api/coleta","/api/meu-jogo","/api/meu-jogo/voltar"].includes(path))return null;
+  if(!cloud)return json({error:"Integração online não configurada."},503);
+  if(url.host!==new URL(cloud).host)return json({},403);
+  try{
+    if(path==="/api/carcara-local"){
+      if(req.method!=="GET")return json({},405);
+      return json({port:52500,reading:readStatus()});
+    }
+    if(path==="/api/coleta"){
+      const secret=process.env.CARCARA_COLLECTOR_TOKEN;
+      if(!secret||!/^([a-f0-9]{64})$/i.test(secret))return json({error:"Coletor não configurado."},503);
+      if(!eqToken(req.headers.get("authorization"),"Bearer "+secret))return json({},403);
+      if(req.method==="GET"){
+        const after=url.searchParams.get("after")||"";
+        if(after&&!sidValid(after))return json({},400);
+        const sids=db.prepare("SELECT sid FROM bridge_links WHERE sid>? ORDER BY sid LIMIT 50").all(after).map(r=>r.sid);
+        return json({sids,next:sids.length===50?sids.at(-1):null});
+      }
+      if(req.method!=="POST")return json({},405);
+      if(!req.headers.get("content-type")?.startsWith("application/json"))return json({},415);
+      const payload=await body(req,1048576),now=Date.now();
+      if(!payload||!Array.isArray(payload.sheets)||payload.sheets.length>50)return json({},400);
+      const normalized=normalizedReading(payload.reading,now);
+      if(payload.reading!==null&&!normalized)return json({error:"Leitura inválida ou vencida."},400);
+      const seen=new Set();
+      for(const s of payload.sheets)if(!s||!sidValid(s.sid)||seen.has(s.sid)||!playersValid(s.players))return json({},400);else seen.add(s.sid);
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        db.prepare("INSERT OR REPLACE INTO bridge_status VALUES(1,?,?)").run(JSON.stringify(normalized),now);
+        for(const {sid,players} of payload.sheets){
+          if(!db.prepare("SELECT 1 FROM bridge_links WHERE sid=?").get(sid))continue;
+          const p=players===null?null:players.map(x=>({username:x.username,character:x.character,dead:x.dead}));
+          const raw=JSON.stringify(p);
+          db.prepare("INSERT OR REPLACE INTO bridge_sheet VALUES(?,?,?)").run(sid,raw,now);
+          if(p===null)continue;
+          const last=db.prepare("SELECT body FROM bridge_history WHERE sid=? ORDER BY id DESC LIMIT 1").get(sid);
+          if(last?.body!==raw){
+            db.prepare("INSERT INTO bridge_history(sid,body,at) VALUES(?,?,?)").run(sid,raw,now);
+            db.prepare("DELETE FROM bridge_history WHERE sid=? AND id NOT IN (SELECT id FROM bridge_history WHERE sid=? ORDER BY id DESC LIMIT 30)").run(sid,sid);
+          }
+        }
+        db.exec("COMMIT");
+      }catch(e){db.exec("ROLLBACK");throw e;}
+      return json({ok:true});
+    }
+    const user=who({headers:Object.fromEntries(req.headers.entries())});
+    if(!user)return json({},403);
+    db.prepare("DELETE FROM bridge_flow WHERE until<=?").run(Date.now());
+    if(path.endsWith("/voltar")){
+      if(req.method!=="GET")return json({},405);
+      const state=url.searchParams.get("state");
+      const browser=req.headers.get("cookie")?.match(/(?:^|; *)carcara_cloud_steam=([a-f0-9]{64})(?:;|$)/)?.[1];
+      if(!state||!browser)return redirect("/meu-jogo?steam=erro",flowCookie("",0));
+      const flow=db.prepare("DELETE FROM bridge_flow WHERE state=? AND browser=? AND uid=? AND until>? RETURNING uid").get(state,browser,user.id,Date.now());
+      if(!flow)return redirect("/meu-jogo?steam=erro",flowCookie("",0));
+      const id=await verifySteam(url.searchParams,cloud+"/api/meu-jogo/voltar?state="+state,send);
+      if(!id)return redirect("/meu-jogo?steam=erro",flowCookie("",0));
+      db.prepare("INSERT OR IGNORE INTO bridge_links VALUES(?,?,?)").run(user.id,id,Date.now());
+      const linked=db.prepare("SELECT sid FROM bridge_links WHERE uid=?").get(user.id)?.sid===id;
+      return redirect("/meu-jogo?steam="+(linked?"ok":"conflito"),flowCookie("",0));
+    }
+    if(req.method!=="POST"||req.headers.get("origin")!==cloud||req.headers.get("x-conta")!==user.id||!req.headers.get("content-type")?.startsWith("application/json"))return json({},403);
+    const {action,note,id,actor}=await body(req,4096);
+    if(action==="link"){
+      if(db.prepare("SELECT 1 FROM bridge_links WHERE uid=?").get(user.id))return json({},409);
+      if(db.prepare("SELECT count(*) AS n FROM bridge_flow").get().n>=2000)return json({},429);
+      const state=token(),browser=token();
+      db.prepare("INSERT INTO bridge_flow VALUES(?,?,?,?)").run(state,browser,user.id,Date.now()+600000);
+      const q=new URLSearchParams({"openid.ns":ns,"openid.mode":"checkid_setup","openid.return_to":cloud+"/api/meu-jogo/voltar?state="+state,"openid.realm":cloud+"/","openid.identity":ns+"/identifier_select","openid.claimed_id":ns+"/identifier_select"});
+      const reply=json({url:endpoint+"?"+q});
+      reply.headers.append("Set-Cookie",flowCookie(browser,600));
+      return reply;
+    }
+    if(action==="unlink"){
+      db.exec("BEGIN IMMEDIATE");
+      try{const prev=db.prepare("SELECT sid FROM bridge_links WHERE uid=?").get(user.id);
+      if(prev){db.prepare("DELETE FROM bridge_history WHERE sid=?").run(prev.sid);db.prepare("DELETE FROM bridge_sheet WHERE sid=?").run(prev.sid);}
+      db.prepare("DELETE FROM bridge_links WHERE uid=?").run(user.id);db.prepare("DELETE FROM bridge_flow WHERE uid=?").run(user.id);
+      db.exec("COMMIT");}catch(e){db.exec("ROLLBACK");throw e;}
+    }else if(action==="add"||action==="edit"){
+      if(typeof note!=="string"||!note.trim()||note.length>600)return json({},400);
+      const target=actor||null,s=sheet(user.id);
+      if(target!==null&&(![...(s.players||[]),...(s.history||[]).flatMap(h=>h.players)].some(p=>JSON.stringify([p.username,p.character])===target)&&!s.journal.some(n=>n.id===id&&n.actor===target)))return json({},400);
+      if(action==="add")db.prepare("INSERT INTO bridge_notes(uid,body,at,actor) VALUES(?,?,?,?)").run(user.id,note.trim(),Date.now(),target);
+      else if(!Number.isSafeInteger(id)||!db.prepare("UPDATE bridge_notes SET body=?,actor=? WHERE uid=? AND id=?").run(note.trim(),target,user.id,id).changes)return json({},404);
+    }else if(action==="remove"&&Number.isSafeInteger(id))db.prepare("DELETE FROM bridge_notes WHERE uid=? AND id=?").run(user.id,id);
+    else if(action!=="read")return json({error:"Ação ainda não disponível na homologação."},400);
+    return json(sheet(user.id));
+  }catch(e){
+    if(path.endsWith("/voltar"))return redirect("/meu-jogo?steam=erro",flowCookie("",0));
+    return json({error:"Leitura ou operação indisponível."},503);
+  }
+}
