@@ -78,7 +78,8 @@ export async function handleBridge(req,send=fetch) {
   try{
     if(path==="/api/carcara-local"){
       if(req.method!=="GET")return json({},405);
-      return json({port:52500,reading:readStatus()});
+      const reading=readStatus();
+      return json({port:52500,reading,readingAgeMs:reading?Math.max(0,Date.now()-reading.at):null});
     }
     if(path==="/api/coleta"){
       const secret=process.env.CARCARA_COLLECTOR_TOKEN;
@@ -93,11 +94,19 @@ export async function handleBridge(req,send=fetch) {
       if(req.method!=="POST")return json({},405);
       if(!req.headers.get("content-type")?.startsWith("application/json"))return json({},415);
       const payload=await body(req,1048576),now=Date.now();
-      if(!payload||!Array.isArray(payload.sheets)||payload.sheets.length>50)return json({},400);
-      const normalized=normalizedReading(payload.reading,now);
-      if(payload.reading!==null&&!normalized)return json({error:"Leitura inválida ou vencida."},400);
+      if(!payload||!Array.isArray(payload.sheets)||payload.sheets.length>50)return json({error:"Formato inválido de fichas."},400);
+      // O coletor autentica a leitura e calcula sua idade no computador de origem.
+      // Rebase para o relógio do servidor, não para uma hora absoluta fornecida pelo cliente.
+      const age=payload.readingAgeMs;
+      if(payload.reading!==null && age!==undefined &&
+         (!Number.isSafeInteger(age)||age<0||age>=maxAge))
+        return json({error:"Idade da leitura inválida ou vencida."},400);
+      const source=payload.reading!==null&&payload.reading&&age!==undefined
+        ? {...payload.reading,at:now-age}:payload.reading;
+      const normalized=normalizedReading(source,now);
+      if(payload.reading!==null&&!normalized)return json({error:"Leitura inválida ou vencida. Confira capacidade e relógio do coletor."},400);
       const seen=new Set();
-      for(const s of payload.sheets)if(!s||!sidValid(s.sid)||seen.has(s.sid)||!playersValid(s.players))return json({},400);else seen.add(s.sid);
+      for(const s of payload.sheets)if(!s||!sidValid(s.sid)||seen.has(s.sid)||!playersValid(s.players))return json({error:"Ficha de sobrevivente inválida."},400);else seen.add(s.sid);
       db.exec("BEGIN IMMEDIATE");
       try {
         db.prepare("INSERT OR REPLACE INTO bridge_status VALUES(1,?,?)").run(JSON.stringify(normalized),now);
