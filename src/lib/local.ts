@@ -12,7 +12,9 @@ export async function current(): Promise<{ user: Account | null; configured: boo
   if (!r.ok) throw Error("Sessão indisponível");
   return r.json();
 }
+export type DirectoryMember = { id: string | null; key: string; nick: string; stage: string; skill: string; aliases: string[]; online: boolean; publicCard: boolean };
 type Rows = { [K in keyof Database["public"]["Tables"]]: Tables<K> } & {
+  carcara_directory: DirectoryMember;
   carcara_cards: { id: string; nick: string; skill: string; stage: string };
   carcara_friends: { sender: string; recipient: string; accepted: boolean };
 };
