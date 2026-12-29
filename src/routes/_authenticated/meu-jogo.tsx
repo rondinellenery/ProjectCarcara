@@ -63,6 +63,12 @@ function Game() {
     refetchInterval: 15000,
     retry: false,
   });
+  const directory = useQuery({
+    queryKey: ["directory", userId],
+    queryFn: async () => (await db.from("carcara_directory").select("*")).data,
+    refetchInterval: 15000,
+    retry: false,
+  });
   const profile = useQuery({
     queryKey: ["profile", userId],
     queryFn: async () => (await db.from("profiles").select("*").eq("id", userId).single()).data,
@@ -82,10 +88,12 @@ function Game() {
       error={sheet.error?.message || update.error?.message}
       friends={friends.data}
       cards={cards.data}
-      socialError={friends.isError || cards.isError}
+      directory={directory.data}
+      socialError={friends.isError || cards.isError || directory.isError}
       refresh={() => {
         void sheet.refetch();
         void cards.refetch();
+        void directory.refetch();
         void friends.refetch();
       }}
       save={async (input) => {
@@ -109,7 +117,7 @@ function Game() {
               await db.from("carcara_friends").update({ accepted: true }).match(match);
             else await db.from("carcara_friends").delete().match(match);
           } else return false;
-          await Promise.all([friends.refetch(), cards.refetch()]);
+          await Promise.all([friends.refetch(), cards.refetch(), directory.refetch()]);
           toast.success("Comunidade atualizada.");
           return true;
         } catch {
