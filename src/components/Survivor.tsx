@@ -668,7 +668,7 @@ function Community({ uid, cards, friends, social, socialError, preview, director
             />
             {query && <button type="button" className="sv-link" aria-label="Limpar busca" onClick={() => setQuery("")}><X /></button>}
           </label>
-          {discover && <p className="sv-help">{rows.length} resultado(s) · Jogadores online aparecem primeiro. Para adicionar uma conta sem cartão público, ela precisa ter a Steam vinculada e o nome confirmado pelo servidor.</p>}
+          {discover && <p className="sv-help">{rows.length} resultado(s) · Jogadores online e offline que já passaram pelo servidor. Escolha o nome para enviar um pedido, mesmo que esteja offline.</p>}
           {discover && !eligible && <p className="sv-help">Vincule sua Steam na área do sobrevivente ou publique um cartão para enviar pedidos.</p>}
           {!rows?.length && (
             <p className="sv-help">
@@ -684,12 +684,12 @@ function Community({ uid, cards, friends, social, socialError, preview, director
               <div className="sv-member" key={c.key}>
                 <div>
                   <b>{c.nick}</b>
-                  {c.online && <small className="sv-online">● Online no jogo</small>}
+                  {c.online ? <small className="sv-online">● Online no jogo</small> : <small className="sv-offline">{c.presenceKnown ? "● Offline" : "Status do jogo não confirmado"}</small>}
                   {c.aliases.filter(n=>n!==c.nick).length>0 && <p>No jogo: {c.aliases.filter(n=>n!==c.nick).join(", ")}</p>}
                   {(c.stage || c.skill) && <p>{[c.stage,c.skill].filter(Boolean).join(" · ")}</p>}
                 </div>
                 {!target ? (
-                  <small className="sv-help">Conta ainda não confirmada no portal</small>
+                  <small className="sv-help">Aguardando vínculo Steam no portal</small>
                 ) : !f ? (
                   <button className="sv-btn" disabled={busy || !eligible} onClick={() => act("invite", target)}>
                     <UserPlus /> Adicionar
