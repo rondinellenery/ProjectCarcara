@@ -15,7 +15,7 @@ export function SiteFooter() {
         </div>
         <nav className="flex flex-col gap-2" aria-label="Portal">
           <p className="field-label">Portal</p>
-          <Link to="/jogar" className={link}>Jogar agora</Link>
+          <Link to="/jogar" className={link}>Tutorial de conexão</Link>
           <Link to="/servidor" className={link}>Central de Operações</Link>
           <Link to="/jogadores" className={link}>Jogadores e amigos</Link>
           <Link to="/noticias" className={link}>Notícias</Link>
@@ -31,3 +31,4 @@ export function SiteFooter() {
     </footer>
   );
 }
+
