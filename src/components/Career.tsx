@@ -1,7 +1,7 @@
 import { Region } from "./Region";
 import { Progress, progress } from "./Progress";
 import { Portrait } from "./Portrait";
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   Skull,
   Clock3,
@@ -27,6 +27,9 @@ import {
 type Stats = Record<string, number>;
 export type Life = {
   id?: string;
+  archived?: boolean;
+  firstSeen?: number;
+  lastSeen?: number;
   character: string | null;
   username?: string;
   dead: boolean | null;
@@ -280,6 +283,7 @@ export function Career({
   share,
   demo = false,
   card,
+  selectedLifeId,
 }: {
   data: CareerData;
   uid: string;
@@ -289,12 +293,14 @@ export function Career({
   share: (v: boolean) => void;
   demo?: boolean;
   card: boolean;
+  selectedLifeId?: string;
 }) {
   const [sel, set] = useState(""),
     [view, visit] = useState(""),
     [tab, go] = useState(0),
     [scope, filter] = useState(0),
     [metric, order] = useState<"kills" | "hours" | "power">("power");
+  useEffect(() => { if (selectedLifeId) { set(selectedLifeId); visit(""); go(0); } }, [selectedLifeId]);
   const me = { id: uid, nick, lives: data.lives },
     all = [me, ...data.visitors],
     user = all.find((u) => u.id === view) || me,
@@ -303,7 +309,7 @@ export function Career({
     ident = (p: Life) => p.id || JSON.stringify([p.username, p.character, p.dead]);
   const p = list.find((x) => ident(x) === sel) || list[0],
     dead = list.filter((l) => l.dead),
-    alive = list.filter((l) => l.dead === false);
+    alive = list.filter((l) => l.dead === false && !l.archived);
   const jump = (u: Person, x?: Life) => {
     visit(u.id);
     set(x ? ident(x) : "");
@@ -348,7 +354,7 @@ export function Career({
     Sobreviventes: p?.survivors == null ? "Sem leitura" : fmt(p.survivors),
   };
   const chosen = !own && privateTabs.includes(tab) ? 0 : tab;
-  const tag = (l: Life) => (l.dead == null ? "Sem leitura" : l.dead ? "Memorial" : "Vivo");
+  const tag = (l: Life) => (l.dead ? "Memorial" : l.archived ? "Arquivado" : l.dead == null ? "Sem leitura" : "Vivo");
   const age = (l: Life) => (number(l.hours) ? dur(l.hours) : tag(l));
   const picture = (l: Life) =>
     demo && number(l.portrait) ? (
@@ -379,7 +385,7 @@ export function Career({
         ) : demo ? (
           <strong>Demonstração · dados fictícios</strong>
         ) : data.privateOnly ? (
-          <strong>Ficha privada</strong>
+          <strong>Ficha pessoal</strong>
         ) : (
           <button
             onClick={() =>
@@ -424,7 +430,7 @@ export function Career({
                     <span>
                       {l.character || "Sem nome"}
                       <small>
-                        {tag(l)} · {age(l) === tag(l) ? "tempo pendente" : age(l)}
+                        {tag(l)} · {age(l) === tag(l) ? "tempo pendente" : age(l)}{l.archived && l.lastSeen ? " · última leitura " + new Date(l.lastSeen).toLocaleDateString("pt-BR") : ""}
                       </small>
                     </span>
                   </button>
