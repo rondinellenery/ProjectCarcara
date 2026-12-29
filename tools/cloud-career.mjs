@@ -58,6 +58,17 @@ export function readPlayers(save,ids) {
   }catch{return ids.map(sid=>({sid,players:null}));}
   finally{db?.close();}
 }
+// Lista de nomes do jogo sem SteamID, personagem, email ou outro dado privado.
+export function readRoster(save) {
+  let db;
+  try {
+    db=new DatabaseSync(save,{readOnly:true});
+    db.exec("PRAGMA busy_timeout=1200");
+    return db.prepare("SELECT DISTINCT username FROM networkPlayers WHERE typeof(username)='text' AND length(username) BETWEEN 1 AND 120 ORDER BY username").all()
+      .map(r=>r.username).filter(n=>n.trim()&&n.length<=120);
+  }catch{return null;}
+  finally{db?.close();}
+}
 export function basic(p){return {username:p.username,character:p.character,dead:p.dead};}
 export function buildCareer(players) {
   if(!players?.some(p=>privateDetail(p.detail)))return undefined;
