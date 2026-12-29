@@ -1,6 +1,7 @@
 import { randomBytes, timingSafeEqual, createHash } from "node:crypto";
 import { db, cloud, who } from "./accounts.mjs";
 import { basic, privateDetail, buildCareer } from "./cloud-career.mjs";
+import { archive, ensureArchive, recordLives, clearArchive, sharing, saveSharing, visitFriend } from "./life-archive.mjs";
 const endpoint = "https://steamcommunity.com/openid/login";
 const ns = "http://specs.openid.net/auth/2.0";
 const maxAge = 50000;
@@ -32,7 +33,7 @@ function normalizedReading(r, now) {
     ...(strings(r.mods,3000,180)?{mods:[...new Set(r.mods)]}:{})};
 }
 function playersValid(p) {
-  return p===null||Array.isArray(p)&&p.length<=100&&p.every(x=>x&&typeof x.username==="string"&&x.username.length<=120&&(x.character===null||typeof x.character==="string"&&x.character.length<=180)&&[true,false,null].includes(x.dead));
+  return p===null||Array.isArray(p)&&p.length<=100&&p.every(x=>x&&typeof x.username==="string"&&x.username.length<=120&&(x.character===null||typeof x.character==="string"&&x.character.length<=180)&&[true,false,null].includes(x.dead)&&(x.slot===undefined||typeof x.slot==="string"&&/^[0-9]{1,20}$/.test(x.slot)));
 }
 async function body(req,max) {
   if (Number(req.headers.get("content-length")||0)>max) throw Error("body");
@@ -54,14 +55,15 @@ function sheet(uid) {
   const r=db.prepare("SELECT body,received FROM bridge_sheet WHERE sid=?").get(link.sid);
   const fresh=r&&Date.now()-r.received<120000;
   const records=fresh?JSON.parse(r.body):null;
-  const players=records?.map(basic)??null;
-  const career=buildCareer(records);
+  const lives=archive(link.sid);
+  const players=lives.length?lives.map(p=>({username:p.username,character:p.character,dead:p.dead,id:p.id,firstSeen:p.firstSeen,lastSeen:p.lastSeen,archived:p.archived})):records?.map(basic)??null;
+  const career=buildCareer(lives);
   const history=db.prepare("SELECT body,at FROM bridge_history WHERE sid=? ORDER BY id DESC LIMIT 30").all(link.sid).map(r=>({at:r.at,players:JSON.parse(r.body)}));
-  return {journal,ending:link.sid.slice(-4),created:link.created,players,history,career,diagnostic:[
+  return {journal,ending:link.sid.slice(-4),created:link.created,players,history,career,sharing:sharing(uid),diagnostic:[
     status?"Servidor conectado ao coletor.":"Aguardando leitura recente do coletor.",
-    players===null?"Aguardando leitura do salvamento para esta Steam.":players.length+" personagem(ns) identificado(s) para esta Steam.",
+    players===null?"Aguardando leitura do salvamento para esta Steam.":players.length+" personagem(ns) preservado(s) no histórico desta Steam.",
     career ? career.lives.filter(p=>p.native253).length+" personagem(ns) com leitura experimental de XP e níveis do salvamento 253. Outros dados dependem da leitura disponível." : "Aguardando leitura detalhada compatível do salvamento. Ficha básica disponível.",
-    "Mapa, compartilhamento de carreira e telemetria avançada ao vivo ainda não integrados."
+    fresh?"Salvamento recebido recentemente.":"Exibindo a última leitura preservada. O estado atual do jogo pode ter mudado."
   ]};
 }
 async function verifySteam(q, expected, send) {
@@ -122,6 +124,7 @@ export async function handleBridge(req,send=fetch) {
         for(const name of normalized?.names||[])addName.run(name);
         for(const {sid,players,verifiedAliases} of payload.sheets){
           if(!db.prepare("SELECT 1 FROM bridge_links WHERE sid=?").get(sid))continue;
+          ensureArchive(sid);
           const p=players===null?null:players.map(x=>({...basic(x),detail:privateDetail(x.detail)}));
           const raw=JSON.stringify(p);
           db.prepare("INSERT OR REPLACE INTO bridge_sheet VALUES(?,?,?)").run(sid,raw,now);
@@ -129,6 +132,7 @@ export async function handleBridge(req,send=fetch) {
           // Uma falha temporária ou coletor antigo não apaga o último vínculo comprovado.
           if(verifiedAliases)for(const name of verifiedAliases)addName.run(name);
           if(p===null)continue;
+          recordLives(sid,p,now);
           const historyRaw=JSON.stringify(p.map(basic));
           const last=db.prepare("SELECT body FROM bridge_history WHERE sid=? ORDER BY id DESC LIMIT 1").get(sid);
           if(last?.body!==historyRaw){
@@ -157,7 +161,9 @@ export async function handleBridge(req,send=fetch) {
       return redirect("/meu-jogo?steam="+(linked?"ok":"conflito"),flowCookie("",0));
     }
     if(req.method!=="POST"||req.headers.get("origin")!==cloud||req.headers.get("x-conta")!==user.id||!req.headers.get("content-type")?.startsWith("application/json"))return json({},403);
-    const {action,note,id,actor}=await body(req,4096);
+    const {action,note,id,actor,target,config}=await body(req,65536);
+    if(action==="visit"){const result=visitFriend(user.id,target);return result?json({sharedProfile:result}):json({error:"Ficha disponível apenas a amigos aceitos."},403);}
+    if(action==="sharing"){if(!saveSharing(user.id,config))return json({error:"Configuração de compartilhamento inválida."},400);return json(sheet(user.id));}
     if(action==="link"){
       if(db.prepare("SELECT 1 FROM bridge_links WHERE uid=?").get(user.id))return json({},409);
       if(db.prepare("SELECT count(*) AS n FROM bridge_flow").get().n>=2000)return json({},429);
@@ -171,7 +177,7 @@ export async function handleBridge(req,send=fetch) {
     if(action==="unlink"){
       db.exec("BEGIN IMMEDIATE");
       try{const prev=db.prepare("SELECT sid FROM bridge_links WHERE uid=?").get(user.id);
-      if(prev){db.prepare("DELETE FROM bridge_aliases WHERE sid=?").run(prev.sid);db.prepare("DELETE FROM bridge_history WHERE sid=?").run(prev.sid);db.prepare("DELETE FROM bridge_sheet WHERE sid=?").run(prev.sid);}
+      if(prev){clearArchive(user.id,prev.sid);db.prepare("DELETE FROM bridge_aliases WHERE sid=?").run(prev.sid);db.prepare("DELETE FROM bridge_history WHERE sid=?").run(prev.sid);db.prepare("DELETE FROM bridge_sheet WHERE sid=?").run(prev.sid);}
       db.prepare("DELETE FROM bridge_links WHERE uid=?").run(user.id);db.prepare("DELETE FROM bridge_flow WHERE uid=?").run(user.id);
       db.exec("COMMIT");}catch(e){db.exec("ROLLBACK");throw e;}
     }else if(action==="add"||action==="edit"){
