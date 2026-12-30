@@ -11,9 +11,9 @@ const fields=p=>{
   ...(p?.dead?{"Data da morte no jogo":p.deathEvent??(p.died?Date.parse(p.died):undefined)}:{}),
   "Personagem":p?.character,"Usuário":p?.username,"Vivo ou morto":p?.dead,
   "Tempo no jogo":p?.gameHours??f?.hours,"Zumbis abatidos":p?.gameKills??f?.kills,
-  "Tempo conectado":p?.observed,"Profissão":f?.profession,"Traços positivos":f?.positive,
+  "Tempo conectado":p?.observed,"Criação":p?.birth??(p?.created?Date.parse(p.created):undefined),...(p?.dead?{"Causa da morte":p?.causeEstimated&&p?.cause?p.cause+" (provável)":p?.cause}:{}),"Profissão":p?.profession??f?.profession,"Traços positivos":f?.positive,
   "Traços negativos":f?.negative,"XP":d?.xp,"Níveis":d?.levels,
-  "Saúde":f?.regions,"Nutrição":f?.nutrition
+  "Saúde":f?.regions,"Nutrição":p?.nutrition??f?.nutrition
  };
  for(const k of ["XP","Níveis","Saúde","Nutrição"])
   for(const [key,value] of Object.entries(out[k]||{}))out[k+" · "+key]=value;
@@ -36,8 +36,9 @@ export function audit(before,after,inputs,ids,evidence,now){
   for(const key of new Set([...Object.keys(stored),...Object.keys(incoming)])){
    const v=stored[key],changed=!equal(v,old[key]);
    let expected=incoming[key],at=now;
-   const point=log?.[key==="Tempo no jogo"?"hours":key==="Zumbis abatidos"?"kills":key==="Data da morte no jogo"?"deathEvent":"_"];
-   if(point&&(!present(expected)||point.value>expected)){expected=point.value;at=point.at;}
+   const item=key.startsWith("Nutrição · ")?key.slice("Nutrição · ".length):null;
+   const point=item&&log?.nutrition?.value?.[item]!=null?{at:log.nutrition.at,value:log.nutrition.value[item]}:log?.[key==="Criação"?"birth":key==="Causa da morte"?"cause":key==="Profissão"?"profession":key==="Nutrição"?"nutrition":key==="Tempo no jogo"?"hours":key==="Zumbis abatidos"?"kills":key==="Data da morte no jogo"?"deathEvent":"_"];
+   if(point&&(!present(expected)||typeof expected==="number"&&point.value>expected||equal(v,point.value))){expected=point.value;at=point.at;}
    if(key==="Tempo conectado"&&life.seenLast!=null&&life.seenLast!==previous.get(life.id)?.seenLast)expected=life.observed;
    const partial=present(expected)&&typeof expected==="object"&&!Array.isArray(expected)&&
      !equal(v,expected)&&Object.entries(expected).every(([k,n])=>equal(v?.[k],n));
