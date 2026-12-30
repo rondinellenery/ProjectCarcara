@@ -1,4 +1,4 @@
-import { durationSeconds, gameDuration, quantity, nutrientUnit } from "@/lib/measurements";
+import { dailyZombieAverage, durationSeconds, gameDuration, quantity, nutrientUnit } from "@/lib/measurements";
 import { Region } from "./Region";
 import { Progress, progress } from "./Progress";
 import { Portrait } from "./Portrait";
@@ -440,8 +440,8 @@ export function Career({
                 [Crosshair, "Sobreviventes abatidos", fmt(p.survivors)],
                 [
                   Flame,
-                  "Ritmo / 24 h",
-                  p.hours && number(p.kills) ? fmt((p.kills! * 24) / p.hours) : "0*",
+                  "Média de zumbis abatidos",
+                  dailyZombieAverage(p.kills,p.hours),
                 ],
               ] as const
             ).map(([I, k, v]) => (
@@ -470,10 +470,11 @@ export function Career({
       </nav>
       {!demo && (
         <p className="cr-hint">
+          A média de zumbis abatidos usa 24 horas do mundo do jogo. Se o personagem viveu menos de um dia, o valor é uma projeção. O total real aparece em “Zumbis abatidos”.{" "}
           0* indica dado não medido. Tempo no jogo vem do personagem; tempo real soma somente conexões observadas desde a coleta, sem estimar períodos ausentes.{" "}
           {own ? "Totais parciais consideram só as leituras disponíveis. " : ""}
           {native
-            ? "Leitura experimental do salvamento 253. Ritmo por 24 h de jogo = abates × 24 ÷ horas de vida. "
+            ? "Leitura experimental do salvamento 253. "
             : ""}
           {p?.sampled
             ? "Última amostra em " + date(p.sampled)
@@ -913,10 +914,10 @@ export function Career({
                   "Tempo total no mundo": dur(hours),
                   "Sessões observadas": fmt(total("segments")),
                   "Zumbis no total": fmt(kills),
-                  "Ritmo por 24 h de jogo":
-                    hours && number(kills) && list.every((l) => number(l.hours) && number(l.kills))
-                      ? fmt((kills! * 24) / hours)
-                      : "0*",
+                  "Média de zumbis abatidos":
+                    list.every((l) => number(l.hours) && l.hours! > 0 && number(l.kills))
+                      ? dailyZombieAverage(kills,hours)
+                      : "Sem leitura",
                   "Sobrevivência média":
                     hours != null ? dur(hours / list.filter((l) => number(l.hours)).length) : "0*",
                   "Maior sobrevivência": best("hours")
