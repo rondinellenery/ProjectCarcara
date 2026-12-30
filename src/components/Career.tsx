@@ -61,6 +61,7 @@ export type Life = {
   victims?: { name: string; at: string }[];
   detected?: number;
   areaAt?: number;
+  areaLog?: boolean;
   trackedXp?: Stats;
   regions?: Stats;
   experimental?: boolean;
@@ -272,7 +273,6 @@ export function Career({
   uid,
   nick,
   friends,
-  shareArea,
   share,
   demo = false,
   card,
@@ -810,40 +810,17 @@ export function Career({
         {p && chosen === 6 && (
           <>
             <Panel icon={Compass} title="Região aproximada">
-              {own &&
-                shareArea &&
-                (data.shared ? (
-                  <button
-                    onClick={() => {
-                      if (
-                        data.areaShared ||
-                        confirm(
-                          "Compartilhar a região aproximada de todas as suas vidas com membros do portal, inclusive a última região salva dos mortos?",
-                        )
-                      )
-                        shareArea(!data.areaShared);
-                    }}
-                  >
-                    {data.areaShared ? "Ocultar minha região" : "Compartilhar minha região"}
-                  </button>
-                ) : (
-                  <p>
-                    Região privada. Para permitir que outros membros a vejam, publique a ficha e
-                    ative o compartilhamento aqui.
-                  </p>
-                ))}
-              {p.area ? (
+              {own && p.area ? (
                 <>
                   <Region area={p.area} dead={p.dead} />
                   <p>
-                    Consulta da região · {date(p.areaAt)} · atualização a cada 3 minutos pelo
-                    salvamento.
+                    {p.areaLog?"Região do registro de morte":"Leitura do salvamento"} · {date(p.areaAt)} · Visível apenas para você.
                   </p>
                 </>
               ) : (
                 <p>
                   {own
-                    ? "Aguardando a leitura da posição salva."
+                    ? "Nenhuma região recebida para esta vida. A posição depende de um salvamento com coordenadas válidas."
                     : "Região privada ou indisponível."}
                 </p>
               )}
@@ -859,8 +836,8 @@ export function Career({
                     "Quilômetros estimados":
                       number(p.distance) ? quantity(p.distance,"km") : "Sem trajeto medido",
                     "Trechos registrados": fmt(p.trips),
-                    "Primeira leitura do portal": date(p.firstRead),
-                    "Última leitura do portal": date(p.lastRead),
+                    "Primeira leitura do portal": date(p.firstRead ?? p.firstSeen),
+                    "Última leitura do portal": date(p.lastRead ?? p.lastSeen),
                   }}
                 />
                 <p>
