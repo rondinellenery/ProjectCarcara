@@ -1,3 +1,4 @@
+import {audit,auditReport} from "./sheet-audit.mjs";
 import { randomBytes, timingSafeEqual, createHash } from "node:crypto";
 import { db, cloud, who } from "./accounts.mjs";
 import { basic, privateDetail, buildCareer } from "./cloud-career.mjs";
@@ -63,7 +64,7 @@ function sheet(uid) {
   const visibleNames=new Set(lives.map(p=>JSON.stringify([p.username,p.character])));
   const hiddenNames=new Set(hiddenPlayers.map(p=>JSON.stringify([p.username,p.character])));
   const history=db.prepare("SELECT body,at FROM bridge_history WHERE sid=? ORDER BY id DESC LIMIT 30").all(link.sid).map(r=>({at:r.at,players:JSON.parse(r.body).filter(p=>{const k=JSON.stringify([p.username,p.character]);return !hiddenNames.has(k)||visibleNames.has(k);})}));
-  return {journal,ending:link.sid.slice(-4),created:link.created,players,history,career,hiddenPlayers,sharing:sharing(uid),diagnostic:[
+  return {syncAudit:auditReport(lives,r?.received,!!r&&r.body!=="null",!!status),journal,ending:link.sid.slice(-4),created:link.created,players,history,career,hiddenPlayers,sharing:sharing(uid),diagnostic:[
     status?"Servidor conectado ao coletor.":"Aguardando leitura recente do coletor.",
     players===null?"Aguardando leitura do salvamento para esta Steam.":players.length+" personagem(ns) preservado(s) no histórico desta Steam.",
     career ? career.lives.filter(p=>p.native253).length+" personagem(ns) com leitura experimental de XP e níveis do salvamento 253. Outros dados dependem da leitura disponível." : "Aguardando leitura detalhada compatível do salvamento. Ficha básica disponível.",
@@ -139,8 +140,10 @@ export async function handleBridge(req,send=fetch) {
           if(verifiedAliases)for(const name of verifiedAliases)addName.run(name);
           if(p===null){stopTime(sid);continue;}
           const presence=normalized?.names&&Number.isFinite(payload.reading?.at)&&verifiedAliases?{names:normalized.names,aliases:verifiedAliases,stamp:payload.reading.at,at:normalized.at}:null;
-          recordLives(sid,p,now,presence);
-          recoverCounters(sid,counters,now);
+          const before=archive(sid),evidence=new Map();
+          const ids=recordLives(sid,p,now,presence);
+          recoverCounters(sid,counters,now,evidence);
+          audit(before,archive(sid),p,ids,evidence,now);
           if(payload.report===true){
             for(const x of archive(sid)){
               receipt.lives++;
@@ -194,7 +197,7 @@ export async function handleBridge(req,send=fetch) {
     if(action==="unlink"){
       db.exec("BEGIN IMMEDIATE");
       try{const prev=db.prepare("SELECT sid FROM bridge_links WHERE uid=?").get(user.id);
-      if(prev){clearArchive(user.id,prev.sid);db.prepare("DELETE FROM bridge_aliases WHERE sid=?").run(prev.sid);db.prepare("DELETE FROM bridge_history WHERE sid=?").run(prev.sid);db.prepare("DELETE FROM bridge_sheet WHERE sid=?").run(prev.sid);}
+      if(prev){db.prepare("DELETE FROM bridge_audit WHERE id IN (SELECT id FROM bridge_lives WHERE sid=?)").run(prev.sid);clearArchive(user.id,prev.sid);db.prepare("DELETE FROM bridge_aliases WHERE sid=?").run(prev.sid);db.prepare("DELETE FROM bridge_history WHERE sid=?").run(prev.sid);db.prepare("DELETE FROM bridge_sheet WHERE sid=?").run(prev.sid);}
       db.prepare("DELETE FROM bridge_links WHERE uid=?").run(user.id);db.prepare("DELETE FROM bridge_flow WHERE uid=?").run(user.id);
       db.exec("COMMIT");}catch(e){db.exec("ROLLBACK");throw e;}
     }else if(action==="add"||action==="edit"){
