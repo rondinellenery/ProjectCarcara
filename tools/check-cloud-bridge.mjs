@@ -384,3 +384,44 @@ test("média de zumbis por dia de jogo, sem confundir zero com ausência",async(
  assert.equal(avg(1,0),"Sem leitura");
  assert.equal(avg(undefined,5),"Sem leitura");
 });
+test("profissão, saldos, nascimento e causa por vida, sem expor dados de terceiros",async()=>{
+ const {savedJob}=await import("./character-fields.mjs");
+ const {details}=await import("./character-events.mjs");
+ const {mkdirSync,writeFileSync}=await import("node:fs");
+ const pick=s=>Buffer.concat([Buffer.from([0,s.length]),Buffer.from(s)]);
+ assert.equal(savedJob(pick("base:carpenter")),"Carpinteiro");
+ assert.equal(savedJob(Buffer.concat([pick("base:doctor"),pick("base:nurse")])),undefined);
+ const a=session("extra"),id="76561198000000988",t=Date.now()-4000;
+ db.prepare("INSERT INTO bridge_links VALUES(?,?,?)").run(a.id,id,t);
+ const root=join(dir,"extra");mkdirSync(join(root,"Lua"),{recursive:true});
+ writeFileSync(join(root,"Lua","carcara-vidas.tsv"),["C1",t,id,"abc","Z","base:nurse",72,0,15,-5,8].join("\t"));
+ writeFileSync(join(root,"Lua","carcara-obitos.tsv"),["D1",t+3000,id,"abc","Z","zombie","","",""].join("\t"));
+ const events=details(root).bySteam.get(id);
+ const sendLife=async(dead,ev)=>{
+  const response=await post("/api/coleta",{reading:null,report:true,sheets:[{sid:id,players:[{username:"abc",character:"Z",dead,slot:"1"}],events:ev}]},{authorization:"Bearer "+token});
+  assert.equal(response.status,200);
+  return (await (await player(a,{action:"read"})).json()).career.lives;
+ };
+ await sendLife(false,[]);
+ db.prepare("UPDATE bridge_lives SET firstSeen=? WHERE sid=?").run(t,id);
+ const result=(await sendLife(true,events))[0];
+ assert.equal(Date.parse(result.created),t);assert.equal(result.cause,"Ataque de zumbis (provável)");
+ assert.equal(result.profession,"Enfermeiro");assert.equal(result.nutrition.Calorias,0);
+ assert.equal(result.nutrition["Gorduras (g)"],-5);
+ const fresh=(await sendLife(false,events))[0];
+ assert.equal(fresh.cause,undefined);assert.equal(fresh.profession,undefined);assert.equal(fresh.created,undefined);
+});
+test("logs explícitos, conexão a zero não vira criação, campos privados descartados",async()=>{
+ const {details}=await import("./character-events.mjs");
+ const {mkdirSync,writeFileSync}=await import("node:fs");
+ const root=join(dir,"logs-extra");mkdirSync(join(root,"Logs"),{recursive:true});
+ const time="[03-01-25 14:25:30] ";
+ writeFileSync(join(root,"Logs","a_player.txt"),time+sid+' "demo" connected perks={} traits=[] stats={"hours":0,"kills":0,"profession":"base:doctor","weight":72,"calories":0,"secret":"IGNORE"} health={} position=(12,45)');
+ writeFileSync(join(root,"Logs","a_user.txt"),time+"["+sid+"][demo][Lia][died from hypothermia]");
+ const events=details(root,Date.now()+30000).bySteam.get(sid);
+ assert.ok(events.some(e=>e.type==="zero"));assert.ok(!events.some(e=>e.type==="birth"));
+ assert.equal(events.find(e=>e.type==="cause").cause,"Hipotermia");
+ assert.equal(events.find(e=>e.type==="sample").nutrition.Calorias,0);
+ assert.equal(events.find(e=>e.type==="sample").profession,"Médico");
+ assert.doesNotMatch(JSON.stringify(events),/position|IGNORE/);
+});
