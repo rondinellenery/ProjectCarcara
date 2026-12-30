@@ -103,6 +103,6 @@ export function buildCareer(players) {
   if(!players?.length)return undefined;
   return {privateOnly:true,shared:false,visitors:[],lives:players.map(p=>{
     const d=privateDetail(p.detail);
-    return {...basic(p),...(p.id?{id:p.id,firstSeen:p.firstSeen,lastSeen:p.lastSeen,archived:p.archived}:{}),...(d?{...d.facts,experimental:true,native253:{xp:d.xp,levels:d.levels}}:{}),...(Number.isFinite(p.gameKills)?{kills:p.gameKills,killSource:p.killSource}:{}),...(Number.isFinite(p.gameHours)?{hours:p.gameHours,worldTimeSource:p.worldTimeSource}:{}),...Object.fromEntries(["observed","segments","seenFirst","seenLast"].filter(k=>p[k]!==undefined).map(k=>[k,p[k]]))};
+    return {...basic(p),...(p.dead&&p.diedAt?{detected:p.diedAt}:{}),...(p.dead&&p.deathEvent?{died:new Date(p.deathEvent).toISOString()}:{}),...(p.id?{id:p.id,firstSeen:p.firstSeen,lastSeen:p.lastSeen,archived:p.archived}:{}),...(d?{...d.facts,experimental:true,native253:{xp:d.xp,levels:d.levels}}:{}),...(Number.isFinite(p.gameKills)?{kills:p.gameKills,killSource:p.killSource}:{}),...(Number.isFinite(p.gameHours)?{hours:p.gameHours,worldTimeSource:p.worldTimeSource}:{}),...Object.fromEntries(["observed","segments","seenFirst","seenLast"].filter(k=>p[k]!==undefined).map(k=>[k,p[k]]))};
   })};
 }
