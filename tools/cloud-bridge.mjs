@@ -1,7 +1,7 @@
 import { randomBytes, timingSafeEqual, createHash } from "node:crypto";
 import { db, cloud, who } from "./accounts.mjs";
 import { basic, privateDetail, buildCareer } from "./cloud-career.mjs";
-import { archive, ensureArchive, recordLives, clearArchive, sharing, saveSharing, visitFriend, stopTime, setHidden } from "./life-archive.mjs";
+import { recoverCounters, archive, ensureArchive, recordLives, clearArchive, sharing, saveSharing, visitFriend, stopTime, setHidden } from "./life-archive.mjs";
 const endpoint = "https://steamcommunity.com/openid/login";
 const ns = "http://specs.openid.net/auth/2.0";
 const maxAge = 50000;
@@ -67,7 +67,8 @@ function sheet(uid) {
     status?"Servidor conectado ao coletor.":"Aguardando leitura recente do coletor.",
     players===null?"Aguardando leitura do salvamento para esta Steam.":players.length+" personagem(ns) preservado(s) no histórico desta Steam.",
     career ? career.lives.filter(p=>p.native253).length+" personagem(ns) com leitura experimental de XP e níveis do salvamento 253. Outros dados dependem da leitura disponível." : "Aguardando leitura detalhada compatível do salvamento. Ficha básica disponível.",
-    fresh?"Salvamento recebido recentemente.":"Exibindo a última leitura preservada. O estado atual do jogo pode ter mudado."
+    ...(career?[career.lives.filter(x=>Number.isFinite(x.hours)&&Number.isFinite(x.kills)).length+" de "+career.lives.length+" fichas com tempo de jogo e abates."]:[]),
+    fresh&&records?"Salvamento recebido recentemente.":"Exibindo a última leitura preservada. O estado atual do jogo pode ter mudado."
   ]};
 }
 async function verifySteam(q, expected, send) {
@@ -120,16 +121,17 @@ export async function handleBridge(req,send=fetch) {
       if(payload.roster!==undefined&&!strings(payload.roster,500,120))return json({error:"Diretório de jogadores inválido."},400);
       const seen=new Set();
       for(const s of payload.sheets)if(!s||!sidValid(s.sid)||seen.has(s.sid)||!playersValid(s.players)||(s.verifiedAliases!==undefined&&(!strings(s.verifiedAliases,100,120)||!s.players||!s.verifiedAliases.every(n=>s.players.some(p=>p.username===n)))))return json({error:"Ficha de sobrevivente inválida."},400);else seen.add(s.sid);
+      const receipt={lives:0,hours:0,kills:0,deaths:0};
       db.exec("BEGIN IMMEDIATE");
       try {
         db.prepare("INSERT OR REPLACE INTO bridge_status VALUES(1,?,?)").run(JSON.stringify(normalized),now);
         const addName=db.prepare("INSERT OR IGNORE INTO bridge_roster(name) VALUES(?)");
         for(const name of payload.roster||[])addName.run(name);
         for(const name of normalized?.names||[])addName.run(name);
-        for(const {sid,players,verifiedAliases} of payload.sheets){
+        for(const {sid,players,verifiedAliases,counters} of payload.sheets){
           if(!db.prepare("SELECT 1 FROM bridge_links WHERE sid=?").get(sid))continue;
           ensureArchive(sid);
-          const p=players===null?null:players.map(x=>({...basic(x),detail:privateDetail(x.detail),...(Number.isFinite(x.gameHours)&&x.gameHours>=0&&x.gameHours<=1e6&&["live","save"].includes(x.worldTimeSource)?{gameHours:x.gameHours,worldTimeSource:x.worldTimeSource}:{})}));
+          const p=players===null?null:players.map(x=>({...basic(x),...(Number.isSafeInteger(x.gameKills)&&x.gameKills>=0&&x.gameKills<=1e7?{gameKills:x.gameKills}:{}),detail:privateDetail(x.detail),...(Number.isFinite(x.gameHours)&&x.gameHours>=0&&x.gameHours<=1e6&&["live","save"].includes(x.worldTimeSource)?{gameHours:x.gameHours,worldTimeSource:x.worldTimeSource}:{})}));
           const raw=JSON.stringify(p);
           db.prepare("INSERT OR REPLACE INTO bridge_sheet VALUES(?,?,?)").run(sid,raw,now);
           if(verifiedAliases)db.prepare("INSERT OR REPLACE INTO bridge_aliases VALUES(?,?,?)").run(sid,JSON.stringify([...new Set(verifiedAliases)]),now);
@@ -138,6 +140,15 @@ export async function handleBridge(req,send=fetch) {
           if(p===null){stopTime(sid);continue;}
           const presence=normalized?.names&&Number.isFinite(payload.reading?.at)&&verifiedAliases?{names:normalized.names,aliases:verifiedAliases,stamp:payload.reading.at,at:normalized.at}:null;
           recordLives(sid,p,now,presence);
+          recoverCounters(sid,counters,now);
+          if(payload.report===true){
+            for(const x of archive(sid)){
+              receipt.lives++;
+              if(Number.isFinite(x.gameHours??x.detail?.facts?.hours))receipt.hours++;
+              if(Number.isFinite(x.gameKills??x.detail?.facts?.kills))receipt.kills++;
+              if(x.worldTimeSource==="death"||x.killSource==="death")receipt.deaths++;
+            }
+          }
           const historyRaw=JSON.stringify(p.map(basic));
           const last=db.prepare("SELECT body FROM bridge_history WHERE sid=? ORDER BY id DESC LIMIT 1").get(sid);
           if(last?.body!==historyRaw){
@@ -147,7 +158,7 @@ export async function handleBridge(req,send=fetch) {
         }
         db.exec("COMMIT");
       }catch(e){db.exec("ROLLBACK");throw e;}
-      return json({ok:true});
+      return json(payload.report===true?{ok:true,receipt}:{ok:true});
     }
     const user=who({headers:Object.fromEntries(req.headers.entries())});
     if(!user)return json({},403);
