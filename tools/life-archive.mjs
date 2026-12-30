@@ -1,3 +1,4 @@
+import {combineLearning} from "./character-fields.mjs";
 import { randomUUID } from "node:crypto";
 import { db, get } from "./accounts.mjs";
 import { privateDetail } from "./cloud-career.mjs";
@@ -67,7 +68,17 @@ export function recordLives(sid,players,at,presence){
     }
     if(match&&parse(match.body).dead===true&&p.dead===false)match=null;
     const id=match?.id||randomUUID();
-    const merged=merge(match?parse(match.body):null,p);
+    const before=match?parse(match.body):null;
+    const merged=merge(before,p);
+    merged.learning=combineLearning(before?.learning,p.learning);
+    // A first observation is a baseline. Replays and regressions cannot earn XP twice.
+    const peak={...before?.detail?.xp,...before?.xpPeak},gains={...before?.gains};
+    for(const [key,value] of Object.entries(merged.detail?.xp||{})){
+      if(Number.isFinite(peak[key])&&value>peak[key])gains[key]=(gains[key]||0)+value-peak[key];
+      peak[key]=Math.max(peak[key]??0,value);
+    }
+    if(Object.keys(peak).length)merged.xpPeak=peak;
+    if(Object.keys(gains).length)merged.gains=gains;
     if(p.nutrition||p.detail?.facts?.nutrition){
       merged.nutritionAt=at;
       const kg=merged.nutrition?.["Peso (kg)"];
