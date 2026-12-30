@@ -36,7 +36,11 @@ const merge=(before,after)=>{
   const old=privateDetail(before?.detail);
   const h=Number.isFinite(after.gameHours)?after.gameHours:d?.facts?.hours;
   const prior=Number.isFinite(before?.gameHours)?before.gameHours:old?.facts?.hours;
-  return {username:clean.username,character:clean.character,...(Number.isFinite(h)&&(!Number.isFinite(prior)||h>=prior)?{gameHours:h,worldTimeSource:after.worldTimeSource||"save"}:Number.isFinite(prior)?{gameHours:prior,worldTimeSource:before?.worldTimeSource||"save"}:{}),dead:clean.dead===null&&before?.dead!=null?before.dead:clean.dead, ...(clean.slot!=null?{slot:clean.slot}:{}),detail:d?{...d,facts:{...old?.facts,...d.facts}}:old};
+  const oldKills=before?.gameKills??old?.facts?.kills;
+  const newKills=after.gameKills??d?.facts?.kills;
+  const fresh=Number.isFinite(newKills)&&(!Number.isFinite(oldKills)||newKills>oldKills);
+  return {gameKills:fresh?newKills:oldKills,killSource:fresh?(after.gameKills!=null?"live":"save"):before?.killSource,
+    diedAt:before?.diedAt,username:clean.username,character:clean.character,...(Number.isFinite(h)&&(!Number.isFinite(prior)||h>prior)?{gameHours:h,worldTimeSource:after.worldTimeSource||"save"}:Number.isFinite(prior)?{gameHours:prior,worldTimeSource:before?.worldTimeSource||"save"}:{}),dead:clean.dead===null&&before?.dead!=null?before.dead:clean.dead, ...(clean.slot!=null?{slot:clean.slot}:{}),detail:d?{...d,facts:{...old?.facts,...d.facts}}:old};
 };
 export function recordLives(sid,players,at,presence){
   if(!Array.isArray(players))return;
@@ -55,7 +59,9 @@ export function recordLives(sid,players,at,presence){
     }
     if(match&&parse(match.body).dead===true&&p.dead===false)match=null;
     const id=match?.id||randomUUID();
-    const body=JSON.stringify(merge(match?parse(match.body):null,p));
+    const merged=merge(match?parse(match.body):null,p);
+    if(merged.dead===true&&!merged.diedAt)merged.diedAt=at;
+    const body=JSON.stringify(merged);
     if(match)db.prepare("UPDATE bridge_lives SET slot=?,body=?,lastSeen=?,archived=0 WHERE id=?").run(k,body,Math.max(at,match.lastSeen),id);
     else db.prepare("INSERT INTO bridge_lives VALUES(?,?,?,?,?,?,0)").run(id,sid,k,body,at,at);
     used.add(id);
@@ -114,7 +120,7 @@ export function visitFriend(uid,target){
     if(config.fields.includes("traits"))for(const k of ["profession","positive","negative"])if(f[k]!==undefined)out[k]=f[k];
     if(config.fields.includes("progress")){
       if(Number.isFinite(p.gameHours??f.hours))out.hours=p.gameHours??f.hours;
-      if(f.kills!==undefined)out.kills=f.kills;
+      if((p.gameKills??f.kills)!==undefined)out.kills=p.gameKills??f.kills;
       for(const k of ["observed","segments","worldTimeSource"])if(p[k]!==undefined)out[k]=p[k];
       if(d)out.native253={xp:d.xp,levels:d.levels};
     }
@@ -123,4 +129,28 @@ export function visitFriend(uid,target){
     return out;
   });
   return {nick,shared:true,lives,fields:config.fields};
+}
+
+// O registro de jogo pode trazer apenas o usuário do slot.
+// Associe somente quando Steam, usuário e período indicam uma vida única.
+export function recoverCounters(sid,points,now){
+ if(!Array.isArray(points)||!points.length||points.length>100)return;
+ const lives=rows(sid).map(r=>({...r,p:parse(r.body)}));
+ const changes=new Set();
+ for(const x of points){
+  if(!x||typeof x.username!=="string"||typeof x.death!=="boolean"||!Number.isSafeInteger(x.at)||x.at>now+5000)continue;
+  const candidates=lives.filter(r=>r.p.username===x.username&&x.at>=r.firstSeen-1000&&x.at<=(r.p.diedAt??r.lastSeen)+1000);
+  if(candidates.length!==1)continue;
+  const r=candidates[0],p=r.p;
+  if(x.death&&p.dead!==true&&!r.archived)continue;
+  if(!x.death&&lives.some(other=>other!==r&&other.p.username===p.username&&other.firstSeen>r.firstSeen&&other.firstSeen<=x.at))continue;
+  const source=x.death?"death":"log";
+  if(Number.isFinite(x.hours)&&x.hours>=0&&x.hours<=1e6&&x.hours>(p.gameHours??p.detail?.facts?.hours??-1)){
+   p.gameHours=x.hours;p.worldTimeSource=source;changes.add(r);
+  }
+  if(Number.isSafeInteger(x.kills)&&x.kills>=0&&x.kills<=1e7&&x.kills>(p.gameKills??p.detail?.facts?.kills??-1)){
+   p.gameKills=x.kills;p.killSource=source;changes.add(r);
+  }
+ }
+ for(const r of changes)db.prepare("UPDATE bridge_lives SET body=? WHERE id=? AND sid=?").run(JSON.stringify(r.p),r.id,sid);
 }
