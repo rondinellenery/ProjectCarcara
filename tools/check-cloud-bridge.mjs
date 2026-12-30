@@ -328,3 +328,39 @@ test("é possível ler abates sem XP, sem salvar dados brutos de log",async()=>{
  assert.equal(buildCareer([p]).lives[0].kills,12);
  assert.equal(p.gameHours,1.5);
 });
+
+test("auditoria contínua sem --once: zero, perda de leitura, retorno, atraso e troca de vida",async()=>{
+ const a=session("auditoria"),id="76561198000000915";
+ db.prepare("INSERT INTO bridge_links VALUES(?,?,?)").run(a.id,id,Date.now());
+ const read=async()=> (await (await player(a,{action:"read"})).json()).syncAudit;
+ const push=async(players,counters=[])=>{
+   const result=await post("/api/coleta",{reading:null,sheets:[{sid:id,players,counters}]},{authorization:"Bearer "+token});
+   assert.equal(result.status,200);
+   return read();
+ };
+ const p={character:"João",username:"A",dead:false,slot:"2"};
+ const full={...p,gameHours:1,worldTimeSource:"save",gameKills:0,detail:{xp:{"Força":10,"Condicionamento":0},levels:{"Força":1}}};
+ const kills="Zumbis abatidos";
+ let report=await push([full]);
+ assert.deepEqual(report.rows[0].pending,[]);
+ assert.equal(report.rows[0].fields[kills].state,"Atualizado");
+ assert.equal(report.rows[0].fields["XP · Condicionamento"].state,"Atualizado");
+ report=await push([full]);
+ assert.equal(report.rows[0].fields[kills].state,"Conferido");
+ const at=report.rows[0].fields[kills].at;
+ report=await push([p]);
+ assert.ok(report.rows[0].pending.includes(kills));
+ assert.equal(report.rows[0].fields[kills].at,at);
+ assert.equal(report.rows[0].fields[kills].state,"Preservado");
+ assert.equal((await push(null)).available,false);
+ assert.deepEqual((await push([full])).rows[0].pending,[]);
+ db.prepare("UPDATE bridge_sheet SET received=1 WHERE sid=?").run(id);
+ assert.equal((await read()).stale,true);
+ const stamp=Date.now();
+ report=await push([{...p,dead:true}],[{at:stamp,username:"A",hours:2,kills:3,death:true}]);
+ assert.equal(report.rows[0].fields[kills].state,"Registro do jogo");
+ assert.equal(report.rows[0].fields[kills].at,stamp);
+ report=await push([{...p,character:"Outra"}]);
+ assert.equal(report.rows.find(r=>!r.archived).fields[kills].state,"Sem leitura");
+ assert.equal(report.rows.find(r=>r.archived).fields[kills].at,stamp);
+});
