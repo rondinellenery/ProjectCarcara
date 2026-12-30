@@ -3,7 +3,7 @@ import { createSocket } from "node:dgram";
 import { readPlayers, readRoster } from "./cloud-career.mjs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { readFileSync } from "node:fs";
+import { writeFileSync, readFileSync } from "node:fs";
 import { local } from "./session.mjs";
 
 const root = join(process.env.LOCALAPPDATA || homedir(),"CarcarasDoSertao70");
@@ -58,11 +58,20 @@ function envelope(reading,sheets){
   }
   return {reading,readingAgeMs:reading?Math.max(0,Math.floor(delta)):null,sheets};
 }
+const automatic=process.argv.includes("--automatico");
+let hadReading=false;
+function status(message){
+  if(!automatic)return;
+  try{writeFileSync(join(process.env.LOCALAPPDATA,"Carcara-Coletor","estado.txt"),new Date().toLocaleString("pt-BR")+" | "+message+"\n");}catch{}
+}
 let lastRoster=0;
 async function tick(){
   let reading=local(port)||await queryStatus();
   if(reading&&(Date.now()-reading.at>=45000||reading.at>Date.now()+5000))reading=null;
+  if(automatic&&!reading&&!hadReading){status("Aguardando servidor local na porta "+port);return;}
   await call("POST","",envelope(reading,[]));
+  hadReading=!!reading;
+  if(automatic&&!reading){status("Servidor sem leitura. Portal avisado. Aguardando retorno.");return;}
   let after="", count=0, detailed=0;
   do{
     const list=await call("GET",after?"?after="+encodeURIComponent(after):"");
@@ -88,11 +97,12 @@ async function tick(){
       console.log("Diretório histórico:",roster.length,"nome(s) do jogo.");
     }
   }
+  if(reading)status("Envio confirmado | Jogadores: "+reading.players+"/"+reading.max+" | Personagens detalhados: "+detailed);
   console.log(new Date().toLocaleTimeString(),"|",reading?"Servidor confirmado: "+reading.players+"/"+reading.max:"Sem leitura recente do servidor","| SteamIDs consultados:",count,"| Personagens com dados detalhados:",detailed);
 }
 console.log("Carcará: coletor HTTPS iniciado. UDP local:",port,"| Portal:",base.origin);
 const once=process.argv.includes("--once");
 do{
-  try{await tick();}catch(e){console.error(new Date().toLocaleTimeString(),"|",e.message);if(once)process.exitCode=1;}
+  try{await tick();}catch(e){status("Falha no envio ("+(/^HTTP \d{3}/.exec(e.message)?.[0]||"rede ou leitura local")+"). Nova tentativa automatica.");console.error(new Date().toLocaleTimeString(),"|",e.message);if(once)process.exitCode=1;}
   if(!once)await new Promise(r=>setTimeout(r,15000));
 }while(!once);
