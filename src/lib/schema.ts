@@ -124,6 +124,9 @@ export type Database = {
       }
       news: {
         Row: {
+          image_path?: string | null
+          image_alt?: string
+          event_at?: string | null
           author_id: string | null
           body: string
           category: string
@@ -512,3 +515,4 @@ export const Constants = {
     },
   },
 } as const
+
