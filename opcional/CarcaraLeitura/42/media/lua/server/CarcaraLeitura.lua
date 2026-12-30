@@ -126,3 +126,113 @@ if Events.OnPlayerDeath then Events.OnPlayerDeath.Add(function(p) pcall(sample,p
 if Events.OnNewGame then Events.OnNewGame.Add(function(p)
  if read(function()return p:getHoursSurvived() end)==0 then pcall(sample,p,true,true) end
 end) end
+
+-- Aprendizado privado. Consultas no servidor, sem aceitar títulos enviados pelo cliente.
+local catalog,books
+local previous=setmetatable({},{__mode="k"})
+local function videoCatalog()
+ local rm=read(function() return getRecordedMedia() end) or getZomboidRadio():getRecordedMedia()
+ local data=rm:getAllMediaForType(1)
+ local rows,owner={},{}
+ for i=0,data:size()-1 do
+  local m=data:get(i)
+  local title=read(function() return m:getTranslatedItemDisplayName() end) or m:getId()
+  local row={title=title,keys={}}
+  for j=0,m:getLineCount()-1 do
+   local id=m:getLine(j):getTextGuid()
+   if id and id~="" then
+    if owner[id] and owner[id]~=row then owner[id]=true else owner[id]=row end
+    table.insert(row.keys,id)
+   end
+  end
+  table.insert(rows,row)
+ end
+ local result={}
+ for _,row in ipairs(rows) do
+  local keys={}
+  for _,id in ipairs(row.keys) do if owner[id]==row then table.insert(keys,id) end end
+  table.insert(result,{title=row.title,keys=keys})
+ end
+ if #result>0 then return result end
+end
+local function literature()
+ local all=getScriptManager():getAllItems()
+ local result={}
+ for i=0,all:size()-1 do
+  local item=all:get(i)
+  local id=item:getFullName()
+  local lower=string.lower(id)
+  if lower:find("mag") or lower:find("book") or lower:find("comic") or lower:find("journal") then
+   table.insert(result,{id=id,title=read(function() return item:getDisplayName() end) or id})
+  end
+ end
+ if #result>0 then return result end
+end
+local completed=setmetatable({},{__mode="k"})
+local function learning(p)
+ local sid,user,name=identity(p)
+ if not sid or name=="" or user=="" then return end
+ local tags,seen={},{}
+ local function tag(prefix,value)
+  if not value then return end
+  local s=clean(value)
+  if s=="" or #s>120 or seen[prefix..s] then return end
+  seen[prefix..s]=true
+  table.insert(tags,prefix..s)
+ end
+ local recipes=read(function() return p:getKnownRecipes() end)
+ local count=read(function() return recipes:size() end)
+ if count then
+  for j=0,math.min(count,256)-1 do tag("R",read(function() return recipes:get(j) end)) end
+ end
+ for title,_ in pairs(completed[p] or {}) do tag("B",title) end
+ books=books or read(literature)
+ for _,b in ipairs(books or {}) do
+  local n=read(function() return p:getAlreadyReadPages(b.id) end)
+  if n and n>0 then tag("B",b.title) end
+ end
+ catalog=catalog or read(videoCatalog)
+ for _,v in ipairs(catalog or {}) do
+  for _,key in ipairs(v.keys) do
+   if read(function() return p:isKnownMediaLine(key) end) then tag("V",v.title);break end
+  end
+ end
+ if #tags==0 and not count then return end
+ local body=table.concat({sid,user,name,tostring(count or "")},"\t").."\t"..table.concat(tags,"\t")
+ local now=getTimestampMs()
+ if previous[p] and previous[p].body==body and now-previous[p].at<300000 then return end
+ local f=getFileWriter("carcara-vidas.tsv",true,true)
+ if f then
+  f:write("L1\t"..string.format("%.0f",getTimestampMs()).."\t"..body.."\n")
+  f:close()
+  previous[p]={body=body,at=now}
+ end
+end
+local function learningTick()
+ local list=getOnlinePlayers()
+ for i=0,list:size()-1 do pcall(learning,list:get(i)) end
+end
+Events.EveryOneMinute.Add(function() pcall(learningTick) end)
+if Events.OnPlayerDeath then Events.OnPlayerDeath.Add(function(p) pcall(learning,p) end) end
+
+-- Edições sem contagem de páginas. Preserva o retorno da ação original.
+local function installReading()
+ if not ISReadABook or type(ISReadABook.complete)~="function" or ISReadABook.carcaraObserver then return end
+ local complete=ISReadABook.complete
+ ISReadABook.complete=function(self,...)
+  local player=self.character
+  local title=read(function() return self.item:getDisplayName() end)
+  local result=complete(self,...)
+  if result==true and player and title then
+   pcall(function()
+    completed[player]=completed[player] or {}
+    completed[player][title]=true
+    learning(player)
+   end)
+  end
+  return result
+ end
+ ISReadABook.carcaraObserver=true
+end
+if Events.OnServerStarted then Events.OnServerStarted.Add(installReading) end
+installReading()
