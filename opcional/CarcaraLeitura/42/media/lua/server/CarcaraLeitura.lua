@@ -97,3 +97,32 @@ local function death(victim)
  if f then f:write(table.concat({"D1",string.format("%.0f",at),sid,user,name,kind,ksid,ku,kn},"\t").."\n");f:close() end
 end
 if Events.OnPlayerDeath then Events.OnPlayerDeath.Add(function(v) pcall(death,v) end) end
+
+-- Amostras persistentes no servidor. Sem inventário, chat ou posição.
+local lastSample=setmetatable({},{__mode="k"})
+local function sample(p,force,born)
+ local sid,user,name=identity(p)
+ if not sid or name=="" or user=="" then return end
+ local at=getTimestampMs()
+ if not force and lastSample[p] and at-lastSample[p]<60000 then return end
+ local job=read(function() return p:getDescriptor():getCharacterProfession():getId() end)
+   or read(function() return p:getDescriptor():getProfession() end)
+ local fields={born and "C1" or "S2",string.format("%.0f",at),sid,user,name,(clean(job))}
+ local n=read(function()return p:getNutrition() end)
+ for _,key in ipairs({"Weight","Calories","Proteins","Lipids","Carbohydrates"}) do
+  local v=read(function() return n["get"..key](n) end)
+  table.insert(fields,(clean(v)))
+ end
+ local f=getFileWriter("carcara-vidas.tsv",true,true)
+ if f then f:write(table.concat(fields,"\t").."\n");f:close();lastSample[p]=at end
+end
+local function sampleOnline()
+ local list=getOnlinePlayers()
+ for i=0,list:size()-1 do pcall(sample,list:get(i),false,false) end
+end
+Events.EveryOneMinute.Add(function() pcall(sampleOnline) end)
+if Events.OnPlayerDeath then Events.OnPlayerDeath.Add(function(p) pcall(sample,p,true,false) end) end
+-- Este evento pode não existir no servidor dedicado. Reconexão não cria vida.
+if Events.OnNewGame then Events.OnNewGame.Add(function(p)
+ if read(function()return p:getHoursSurvived() end)==0 then pcall(sample,p,true,true) end
+end) end
