@@ -25,9 +25,10 @@ function Page() {
         <section>
           <h2 className="text-2xl font-semibold">Dados que coletamos</h2>
           <ul className="mt-3 list-disc space-y-2 pl-5 text-muted-foreground">
-            <li>Guardamos o identificador da conta Google e o e-mail confirmado no computador do servidor. A senha do Google fica com o Google. A sessão do portal expira em 12 horas.</li>
+            <li>Guardamos o identificador da conta Google e o e-mail confirmado na hospedagem do portal. A senha do Google fica com o Google. A sessão do portal expira em 12 horas.</li>
             <li>Apelido, nome do personagem e progresso da checklist que você informar na sua conta.</li>
-            <li>Ao vincular a Steam, guardamos no PC do servidor seu SteamID, a associação à conta e mudanças observadas nos personagens. Desvincular remove o vínculo e esse histórico. O diário fica separado e permite apagar notas. A administração da máquina tem acesso aos arquivos locais.</li>
+            <li>Ao vincular a Steam, guardamos no portal seu SteamID, a associação à conta e mudanças observadas nos personagens. Desvincular remove o vínculo e esse histórico. O diário fica separado e permite apagar notas. A administração da máquina tem acesso aos arquivos locais.</li>
+            <li>O proprietário pode consultar seu e-mail, seus dez últimos logins, a última atividade autenticada, sessões válidas e nomes dos personagens vinculados. Pode editar seu perfil e cartão, encerrar sessões e suspender o acesso ao portal.</li>
             <li>Registros das ações feitas pela equipe no painel administrativo.</li>
           </ul>
         </section>
@@ -37,7 +38,7 @@ function Page() {
         </section>
         <section>
           <h2 className="text-2xl font-semibold">O que fica público</h2>
-          <p className="mt-3 text-muted-foreground">Ao publicar a ficha, outros membros podem consultar nomes de personagens, profissão, estado de vida, datas, causa de morte, habilidades e estatísticas de jogo no ranking. Você pode ocultá-la novamente. Saúde, nutrição e diário ficam na área privada. O portal guarda a última posição lida no computador do servidor para estimar distância e mostrar uma região aproximada ao próprio jogador. Regras, tutoriais, notícias, configurações públicas e imagens publicadas pela administração podem ser vistos por visitantes. Se ativar o compartilhamento de região, membros autenticados verão um quadrado aproximado de 1 km por personagem a cada três minutos, inclusive a última região de personagens mortos. Você pode desativar essa opção.</p>
+          <p className="mt-3 text-muted-foreground">Os nomes dos jogadores conectados podem aparecer na página inicial. Membros podem buscar apelidos e nomes já vistos no servidor. Amigos podem consultar os dados que você escolher compartilhar. O diário não é exibido na gestão de contas. Notícias, eventos, tutoriais e imagens publicados ficam acessíveis aos visitantes.</p>
         </section>
         <section>
           <h2 className="text-2xl font-semibold">Seus direitos</h2>
@@ -48,3 +49,4 @@ function Page() {
     </>
   );
 }
+
