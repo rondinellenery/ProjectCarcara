@@ -40,6 +40,9 @@ const merge=(before,after)=>{
   const newKills=after.gameKills??d?.facts?.kills;
   const fresh=Number.isFinite(newKills)&&(!Number.isFinite(oldKills)||newKills>oldKills);
   return {gameKills:fresh?newKills:oldKills,killSource:fresh?(after.gameKills!=null?"live":"save"):before?.killSource,
+    ...Object.fromEntries(["causeEstimated","birth","birthConflict","cause","causeConflict","zeroAt","sampleTime"].filter(k=>before?.[k]!=null).map(k=>[k,before[k]])),
+    profession:after.profession??before?.profession,
+    nutrition:after.nutrition||before?.nutrition?{...before?.nutrition,...after.nutrition}:undefined,
     diedAt:before?.diedAt,deathEvent:before?.deathEvent,deathConflict:before?.deathConflict,username:clean.username,character:clean.character,...(Number.isFinite(h)&&(!Number.isFinite(prior)||h>prior)?{gameHours:h,worldTimeSource:after.worldTimeSource||"save"}:Number.isFinite(prior)?{gameHours:prior,worldTimeSource:before?.worldTimeSource||"save"}:{}),dead:clean.dead===null&&before?.dead!=null?before.dead:clean.dead, ...(clean.slot!=null?{slot:clean.slot}:{}),detail:d?{
       xp:{...old?.xp,...d.xp},levels:{...old?.levels,...d.levels},
       facts:{...old?.facts,...d.facts,...(d.facts.nutrition?{nutrition:{...old?.facts?.nutrition,...d.facts.nutrition}}:{})}
@@ -121,7 +124,8 @@ export function visitFriend(uid,target){
   const lives=archive(link.sid).filter(p=>config.allCharacters||config.lifeIds.includes(p.id)).map(p=>{
     const d=privateDetail(p.detail),f=d?.facts||{};
     const out={id:p.id,character:p.character,dead:p.dead,archived:p.archived,firstSeen:p.firstSeen,lastSeen:p.lastSeen};
-    if(config.fields.includes("traits"))for(const k of ["profession","positive","negative"])if(f[k]!==undefined)out[k]=f[k];
+    if(config.fields.includes("traits")&&p.profession)out.profession=p.profession;
+    if(config.fields.includes("traits"))for(const k of ["profession","positive","negative"])if(f[k]!==undefined&&out[k]===undefined)out[k]=f[k];
     if(config.fields.includes("progress")){
       if(Number.isFinite(p.gameHours??f.hours))out.hours=p.gameHours??f.hours;
       if((p.gameKills??f.kills)!==undefined)out.kills=p.gameKills??f.kills;
@@ -129,7 +133,7 @@ export function visitFriend(uid,target){
       if(d)out.native253={xp:d.xp,levels:d.levels};
     }
     if(config.fields.includes("health")&&f.regions)out.regions=f.regions;
-    if(config.fields.includes("nutrition")&&f.nutrition)out.nutrition=f.nutrition;
+    if(config.fields.includes("nutrition")&&(p.nutrition||f.nutrition))out.nutrition=p.nutrition??f.nutrition;
     return out;
   });
   return {nick,shared:true,lives,fields:config.fields};
