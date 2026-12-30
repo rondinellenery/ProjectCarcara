@@ -24,7 +24,7 @@ const SERVER_LINKS = [
 ] as const;
 const COMMUNITY_LINKS = [
   { to: "/noticias", label: "Notícias" },
-  { to: "/roteiro", label: "Próximas fases" },
+
 ] as const;
 
 const navLink =
@@ -114,6 +114,7 @@ function AccountControl({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 export function SiteHeader() {
+  const {isAdmin}=useAuth();
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   return (
@@ -129,19 +130,13 @@ export function SiteHeader() {
               Início
             </Link>
             <Link to="/jogar" className={navLink}>
-              Jogar agora
+              Como entrar
             </Link>
             <Link to="/jogadores" className={navLink}>
               Sobreviventes
             </Link>
-            <Link
-              to="/"
-              hash="mods-ativos"
-              className={navLink}
-              activeOptions={{ exact: true, includeHash: true }}
-            >
-              Mods
-            </Link>
+            <Link to="/noticias" hash="noticias" className={navLink}>Notícias</Link>
+            <Link to="/noticias" hash="eventos" className={navLink}>Eventos</Link>
             <DropdownMenu>
               <DropdownMenuTrigger
                 className={`${navLink} inline-flex cursor-pointer items-center gap-1`}
@@ -156,20 +151,7 @@ export function SiteHeader() {
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                className={`${navLink} inline-flex cursor-pointer items-center gap-1`}
-              >
-                Comunidade <ChevronDown className="size-3" aria-hidden="true" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent>
-                {COMMUNITY_LINKS.map((l) => (
-                  <DropdownMenuItem key={l.to} asChild>
-                    <Link to={l.to}>{l.label}</Link>
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
+            {isAdmin&&<Link to="/admin" className="text-sm font-semibold text-alert">Admin</Link>}
           </nav>
           <div className="hidden lg:block">
             <AccountControl />
@@ -187,7 +169,7 @@ export function SiteHeader() {
               <nav className="flex flex-col gap-4 px-4 py-4" aria-label="Principal (celular)">
                 {[
                   { to: "/", label: "Início" },
-                  { to: "/jogar", label: "Jogar agora" },
+                  { to: "/jogar", label: "Como entrar" },
                   { to: "/jogadores", label: "Sobreviventes" },
                   ...SERVER_LINKS,
                   ...COMMUNITY_LINKS,
@@ -196,6 +178,7 @@ export function SiteHeader() {
                     {l.label}
                   </Link>
                 ))}
+                <Link to="/noticias" hash="eventos" className={navLink} onClick={close}>Eventos</Link>
                 <Link to="/" hash="mods-ativos" className={navLink} onClick={close}>
                   Mods ativos
                 </Link>
@@ -210,3 +193,4 @@ export function SiteHeader() {
     </div>
   );
 }
+
