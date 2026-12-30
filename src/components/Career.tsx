@@ -69,6 +69,8 @@ export type Life = {
   injuries?: string[];
   status?: Stats;
   nutrition?: Stats;
+  nutritionStatus?: string;
+  nutritionAt?: number;
   weights?: number[];
   foods?: string[];
   gains?: Stats;
@@ -173,6 +175,17 @@ export const tasks = [
 const number = (v?: number) => typeof v === "number" && Number.isFinite(v);
 const fmt = (v?: number) =>
   number(v) ? v!.toLocaleString("pt-BR", { maximumFractionDigits: 3 }) : "0*";
+const nutritionInfo:Record<string,string>={
+ saved:"Leitura experimental do salvamento 253.",
+ live:"Dados recebidos durante a partida.",
+ log:"Amostra do registro do servidor.",
+ version:"Versão do salvamento sem leitor nutricional compatível.",
+ empty:"O registro do jogador veio sem um bloco de dados utilizável.",
+ user:"O leitor não encontrou a identificação esperada junto aos nutrientes.",
+ layout:"O formato da nutrição difere das amostras conhecidas.",
+ range:"O bloco foi descartado porque há valores fora do intervalo esperado.",
+ ambiguous:"Mais de um bloco possível. A leitura ficou pendente."
+};
 const dur = gameDuration;
 const date = (v?: number | string) =>
   v
@@ -619,9 +632,12 @@ export function Career({
         {p && chosen === 2 && (
           <>
             <Panel icon={Apple} title="Nutrição">
+              <p>{nutritionInfo[p.nutritionStatus || ""] || (p.nutrition?"Última leitura disponível.":"O coletor ainda não enviou o diagnóstico nutricional desta vida.")}
+                {p.nutritionAt ? " · Última leitura recebida em "+date(p.nutritionAt) : ""}
+              </p>
               <p>
                 {p.nutrition
-                  ? "O jogo mantém saldos de nutrientes. Um saldo de −4 representa 4 abaixo da referência zero. Não indica quanto você comeu. A identificação dos nutrientes no salvamento ainda é experimental."
+                  ? "O jogo mantém saldos de nutrientes. Um saldo de −4 representa 4 abaixo da referência zero. Não indica quanto você comeu."
                   : "Nenhuma amostra nutricional confirmada para esta vida."}
               </p>
               <Lines
@@ -631,7 +647,6 @@ export function Career({
                   "Proteínas (g)": "Sem leitura",
                   "Carboidratos (g)": "Sem leitura",
                   "Gorduras (g)": "Sem leitura",
-                  "Água ingerida (L)": "Sem leitura",
                   ...Object.fromEntries(
                     Object.entries(p.nutrition || {}).map(([k, v]) => [
                       k==="Calorias"?"Calorias (kcal)":k,
