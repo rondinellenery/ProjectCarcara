@@ -1,6 +1,7 @@
 // Projeção privada e limitada dos dados reconhecidos no salvamento 253.
 // Não inclui BLOBs, coordenadas, IDs de terceiros ou estado inventado.
 import { DatabaseSync } from "node:sqlite";
+import { readFileSync, statSync } from "node:fs";
 import { decode253 } from "./skills253.mjs";
 import { skills } from "./skill-labels.mjs";
 const skillNames=Object.values(skills);
@@ -30,7 +31,22 @@ export function privateDetail(native) {
   if(Object.keys(regions).length===parts.length)facts.regions=regions;
   return {xp,levels,facts};
 }
-export function readPlayers(save,ids) {
+function liveHours(path){
+  if(!path)return [];
+  try{
+    const st=statSync(path);
+    if(st.size>1500000||Date.now()-st.mtimeMs>60000||st.mtimeMs>Date.now()+5000)return [];
+    const lines=readFileSync(path,"utf8").trim().split(/\r?\n/);
+    if(lines.shift()!=="CARCARA1"||lines.pop()!=="END")return [];
+    const out=[];let current;
+    for(const line of lines){const [k,v,n]=line.split("\t");
+      if(k==="P"){current={username:v,character:n};out.push(current);}
+      if(k==="hours"&&current&&v?.trim()&&Number.isFinite(Number(v))&&Number(v)>=0&&Number(v)<=1e6)current.hours=Number(v);
+    }
+    return out;
+  }catch{return [];}
+}
+export function readPlayers(save,ids,liveFile) {
   let db;
   try{
     db=new DatabaseSync(save,{readOnly:true});
@@ -45,6 +61,7 @@ export function readPlayers(save,ids) {
     // Nunca associe um apelido apenas por semelhança. Confirme o dono em todas as
     // linhas do banco do jogo, inclusive contas que ainda não vinculam Steam.
     const owner=db.prepare("SELECT DISTINCT CAST(steamid AS TEXT) AS sid FROM networkPlayers WHERE username COLLATE NOCASE=? LIMIT 2");
+    const live=liveHours(liveFile);
     return ids.map(sid=>{
       const players=stmt.all(sid).map(r=>{
       let detail=null;
@@ -55,6 +72,14 @@ export function readPlayers(save,ids) {
         const matches=owner.all(n);
         return matches.length===1&&matches[0].sid===sid;
       });
+      for(const p of players){
+        const h=p.detail?.facts?.hours;
+        if(Number.isFinite(h)){p.gameHours=h;p.worldTimeSource="save";}
+        const matches=live.filter(x=>x.username===p.username&&x.character===p.character&&Number.isFinite(x.hours));
+        if(p.dead===false&&verifiedAliases.includes(p.username)&&players.filter(x=>x.username===p.username&&x.dead===false).length===1&&matches.length===1){
+          p.gameHours=matches[0].hours;p.worldTimeSource="live";
+        }
+      }
       return {sid,players,verifiedAliases};
     });
   }catch{return ids.map(sid=>({sid,players:null}));}
@@ -76,6 +101,6 @@ export function buildCareer(players) {
   if(!players?.length)return undefined;
   return {privateOnly:true,shared:false,visitors:[],lives:players.map(p=>{
     const d=privateDetail(p.detail);
-    return {...basic(p),...(p.id?{id:p.id,firstSeen:p.firstSeen,lastSeen:p.lastSeen,archived:p.archived}:{}),...(d?{...d.facts,experimental:true,native253:{xp:d.xp,levels:d.levels}}:{})};
+    return {...basic(p),...(p.id?{id:p.id,firstSeen:p.firstSeen,lastSeen:p.lastSeen,archived:p.archived}:{}),...(d?{...d.facts,experimental:true,native253:{xp:d.xp,levels:d.levels}}:{}),...(Number.isFinite(p.gameHours)?{hours:p.gameHours,worldTimeSource:p.worldTimeSource}:{}),...Object.fromEntries(["observed","segments","seenFirst","seenLast"].filter(k=>p[k]!==undefined).map(k=>[k,p[k]]))};
   })};
 }
