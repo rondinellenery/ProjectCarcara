@@ -1,7 +1,7 @@
 import {logTree} from "./log-tree.mjs";
 import {openSync,closeSync,readSync} from "node:fs";
 
-// Só extrair contadores. Nenhum log bruto, posição ou inventário sai do PC.
+// Somente contadores e setor de 1 km em morte registrada. Sem coordenadas exatas.
 export function event(line){
  if(line.length>32000)return;
  const m=/^\[?(\d\d)[-\/](\d\d)[-\/](\d{2,4}) (\d\d):(\d\d):(\d\d)(?:[.,]\d+)?\]?\s*:?\s*(7656\d{13}) "([^"\r\n]{1,120})" (connected|death|levelup|tick) .*?\bstats\s*=\s*(\{[^{}]*\})/.exec(line);
@@ -32,7 +32,11 @@ export function counters(dir,now=Date.now()){
    for(const line of buf.toString("utf8",0,n).split(/\r?\n/)){
     const e=event(line);
     if(!e||e.point.at>now+5000)continue;
-    events++;if(e.point.death)deaths++;
+    events++;if(e.point.death){
+     deaths++;
+     const pos=/\bposition\s*=\s*\(\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*(?:,\s*-?\d+(?:\.\d+)?\s*)?\)/i.exec(line);
+     if(pos&&[+pos[1],+pos[2]].every(v=>v>0&&v<151000))e.point.area=[+pos[1],+pos[2]].map(v=>Math.floor(v/1000)*1000+500);
+    }
     const a=bySteam.get(e.sid)||[];a.push(e.point);bySteam.set(e.sid,a);
    }
   }catch{}finally{if(fd!==undefined)closeSync(fd)}
