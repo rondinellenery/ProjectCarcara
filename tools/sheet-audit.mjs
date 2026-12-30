@@ -11,7 +11,7 @@ const fields=p=>{
   ...(p?.dead?{"Data da morte no jogo":p.deathEvent??(p.died?Date.parse(p.died):undefined)}:{}),
   "Região aproximada":p?.area,"Personagem":p?.character,"Usuário":p?.username,"Vivo ou morto":p?.dead,
   "Tempo no jogo":p?.gameHours??f?.hours,"Zumbis abatidos":p?.gameKills??f?.kills,
-  "Tempo conectado":p?.observed,"Criação":p?.birth??(p?.created?Date.parse(p.created):undefined),...(p?.dead?{"Causa da morte":p?.causeEstimated&&p?.cause?p.cause+" (provável)":p?.cause}:{}),"Profissão":p?.profession??f?.profession,"Traços positivos":f?.positive,
+  "Tempo conectado":p?.observed,"Aprendizado":p?.learning,...(p?.dead?{"Causa da morte":p?.causeEstimated&&p?.cause?p.cause+" (provável)":p?.cause}:{}),"Profissão":p?.profession??f?.profession,"Traços positivos":f?.positive,
   "Traços negativos":f?.negative,"XP":d?.xp,"Níveis":d?.levels,
   "Saúde":f?.regions,"Nutrição":p?.nutrition??f?.nutrition
  };
@@ -40,7 +40,7 @@ export function audit(before,after,inputs,ids,evidence,now){
    if(key==="Região aproximada"&&life.dead&&life.areaAt!==now)expected=undefined;
    if(key==="Região aproximada"&&log?.area){expected=log.area.value;at=log.area.at;}
    const item=key.startsWith("Nutrição · ")?key.slice("Nutrição · ".length):null;
-   const point=item&&log?.nutrition?.value?.[item]!=null?{at:log.nutrition.at,value:log.nutrition.value[item]}:log?.[key==="Criação"?"birth":key==="Causa da morte"?"cause":key==="Profissão"?"profession":key==="Nutrição"?"nutrition":key==="Tempo no jogo"?"hours":key==="Zumbis abatidos"?"kills":key==="Data da morte no jogo"?"deathEvent":"_"];
+   const point=item&&log?.nutrition?.value?.[item]!=null?{at:log.nutrition.at,value:log.nutrition.value[item]}:log?.[key==="Aprendizado"?"learning":key==="Causa da morte"?"cause":key==="Profissão"?"profession":key==="Nutrição"?"nutrition":key==="Tempo no jogo"?"hours":key==="Zumbis abatidos"?"kills":key==="Data da morte no jogo"?"deathEvent":"_"];
    if(point&&(!present(expected)||typeof expected==="number"&&point.value>expected||equal(v,point.value))){expected=point.value;at=point.at;}
    if(key==="Tempo conectado"&&life.seenLast!=null&&life.seenLast!==previous.get(life.id)?.seenLast)expected=life.observed;
    const partial=(key==="Nutrição"&&present(expected)&&Object.keys(expected).length<5)||present(expected)&&typeof expected==="object"&&!Array.isArray(expected)&&
@@ -62,6 +62,7 @@ export function auditReport(lives,received,available,online){
  const stale=!received||Date.now()-received>=120000;
  return {received,online,stale,available,rows:lives.map(p=>{
   const row=read.get(p.id),fields=JSON.parse(row?.fields||"{}");
+  delete fields["Criação"];
   const pending=Object.keys(fields).filter(k=>fields[k].state==="Divergência"||
     (critical.includes(k)&&(fields[k].state==="Sem leitura"||fields[k].state==="Parcial"||
     (!p.archived&&!p.dead&&(fields[k].state.includes("preservado")||fields[k].state==="Preservado"||
