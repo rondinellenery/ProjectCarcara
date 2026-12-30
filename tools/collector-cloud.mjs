@@ -67,7 +67,7 @@ async function tick(){
   do{
     const list=await call("GET",after?"?after="+encodeURIComponent(after):"");
     if(!Array.isArray(list.sids)||list.sids.length>50||list.sids.some(x=>typeof x!=="string"||!/^7656\d{13}$/.test(x)))throw Error("Lista Steam inválida.");
-    const data=readPlayers(save,list.sids);
+    const data=readPlayers(save,list.sids,join(root,"Dados-Principal","Lua","carcara-observado.txt"));
     detailed+=data.reduce((n,s)=>n+(s.players||[]).filter(p=>p.detail).length,0);
     for(let i=0;i<data.length;i+=1){
       const current=reading&&Date.now()-reading.at<45000?reading:local(port)||await queryStatus();
