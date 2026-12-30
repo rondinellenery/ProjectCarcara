@@ -375,3 +375,12 @@ test("duas mortes possíveis não produzem data inventada",async()=>{
  const [life]=buildCareer(archive(id)).lives;
  assert.equal(life.died,undefined);assert.equal(life.detected,now);
 });
+test("média de zumbis por dia de jogo, sem confundir zero com ausência",async()=>{
+ const {dailyZombieAverage:avg}=await import("../src/lib/measurements.ts");
+ assert.equal(avg(2,4.24),"11,3 por dia de jogo");
+ assert.equal(avg(6,0.73),"197,3 por dia de jogo");
+ assert.equal(avg(0,5),"0 por dia de jogo");
+ assert.equal(avg(1,1000),"< 0,1 por dia de jogo");
+ assert.equal(avg(1,0),"Sem leitura");
+ assert.equal(avg(undefined,5),"Sem leitura");
+});
