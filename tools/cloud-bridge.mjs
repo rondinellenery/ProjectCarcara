@@ -1,3 +1,5 @@
+import {extra} from "./character-fields.mjs";
+import {restoreDetails} from "./restore-details.mjs";
 import {audit,auditReport} from "./sheet-audit.mjs";
 import { randomBytes, timingSafeEqual, createHash } from "node:crypto";
 import { db, cloud, who } from "./accounts.mjs";
@@ -129,10 +131,10 @@ export async function handleBridge(req,send=fetch) {
         const addName=db.prepare("INSERT OR IGNORE INTO bridge_roster(name) VALUES(?)");
         for(const name of payload.roster||[])addName.run(name);
         for(const name of normalized?.names||[])addName.run(name);
-        for(const {sid,players,verifiedAliases,counters} of payload.sheets){
+        for(const {sid,players,verifiedAliases,counters,events} of payload.sheets){
           if(!db.prepare("SELECT 1 FROM bridge_links WHERE sid=?").get(sid))continue;
           ensureArchive(sid);
-          const p=players===null?null:players.map(x=>({...basic(x),...(Number.isSafeInteger(x.gameKills)&&x.gameKills>=0&&x.gameKills<=1e7?{gameKills:x.gameKills}:{}),detail:privateDetail(x.detail),...(Number.isFinite(x.gameHours)&&x.gameHours>=0&&x.gameHours<=1e6&&["live","save"].includes(x.worldTimeSource)?{gameHours:x.gameHours,worldTimeSource:x.worldTimeSource}:{})}));
+          const p=players===null?null:players.map(x=>({...basic(x),...extra(x),...(Number.isSafeInteger(x.gameKills)&&x.gameKills>=0&&x.gameKills<=1e7?{gameKills:x.gameKills}:{}),detail:privateDetail(x.detail),...(Number.isFinite(x.gameHours)&&x.gameHours>=0&&x.gameHours<=1e6&&["live","save"].includes(x.worldTimeSource)?{gameHours:x.gameHours,worldTimeSource:x.worldTimeSource}:{})}));
           const raw=JSON.stringify(p);
           db.prepare("INSERT OR REPLACE INTO bridge_sheet VALUES(?,?,?)").run(sid,raw,now);
           if(verifiedAliases)db.prepare("INSERT OR REPLACE INTO bridge_aliases VALUES(?,?,?)").run(sid,JSON.stringify([...new Set(verifiedAliases)]),now);
@@ -143,10 +145,17 @@ export async function handleBridge(req,send=fetch) {
           const before=archive(sid),evidence=new Map();
           const ids=recordLives(sid,p,now,presence);
           recoverCounters(sid,counters,now,evidence);
+          restoreDetails(sid,events,now,evidence);
           audit(before,archive(sid),p,ids,evidence,now);
           if(payload.report===true){
             for(const x of archive(sid)){
               receipt.lives++;
+              if(events){
+                const d=receipt.details??={profissao:0,nutricao:0,causa:0,criacao:0,entradaZero:0};
+                if(x.profession||x.detail?.facts?.profession)d.profissao++;
+                if(x.nutrition||x.detail?.facts?.nutrition)d.nutricao++;
+                if(x.cause)d.causa++;if(x.birth)d.criacao++;if(x.zeroAt)d.entradaZero++;
+              }
               if(Number.isFinite(x.gameHours??x.detail?.facts?.hours))receipt.hours++;
               if(Number.isFinite(x.gameKills??x.detail?.facts?.kills))receipt.kills++;
               if(x.worldTimeSource==="death"||x.killSource==="death")receipt.deaths++;
