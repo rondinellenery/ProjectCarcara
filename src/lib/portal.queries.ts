@@ -12,6 +12,7 @@ export const portalQuery = queryOptions({
 export const newsListQuery = queryOptions({
   queryKey: ["news", "list"],
   queryFn: () => getNewsList(),
+  refetchInterval: 30000,
   staleTime: 30_000,
 });
 
@@ -23,3 +24,4 @@ export const newsQuery = (slug: string) =>
   });
 
 export type Portal = Awaited<ReturnType<typeof getPortal>>;
+
