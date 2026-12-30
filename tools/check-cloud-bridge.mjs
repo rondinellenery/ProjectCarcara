@@ -342,7 +342,7 @@ test("auditoria contínua sem --once: zero, perda de leitura, retorno, atraso e 
    return read();
  };
  const p={character:"João",username:"A",dead:false,slot:"2"};
- const full={...p,gameHours:1,worldTimeSource:"save",gameKills:0,detail:{xp:{"Força":10,"Condicionamento":0},levels:{"Força":1}}};
+ const full={...p,nutrition:{"Peso (kg)":80,"Proteínas (g)":0,"Carboidratos (g)":0,"Gorduras (g)":0,Calorias:0},gameHours:1,worldTimeSource:"save",gameKills:0,detail:{xp:{"Força":10,"Condicionamento":0},levels:{"Força":1}}};
  const kills="Zumbis abatidos";
  let report=await push([full]);
  assert.deepEqual(report.rows[0].pending,[]);
@@ -463,4 +463,43 @@ test("mapa privado: grade do mundo e região por vida, nunca coordenadas exatas"
  const {put}=await import("./accounts.mjs");
  put("carcara_friends",[a.id,other.id].sort().join("|"),{accepted:true,sender:a.id,recipient:other.id});
  assert.equal(visitFriend(other.id,a.id).lives[1].area,undefined);
+});
+
+test("nutrição 253 sem XP, roupa ou contadores, leitura parcial, histórico e isolamento",async()=>{
+ const {readNutrition}=await import("./nutrition253.mjs");
+ const {writeFileSync}=await import("node:fs");
+ const a=session("nutri"),id="76561198000000877";
+ db.prepare("INSERT INTO bridge_links VALUES(?,?,?)").run(a.id,id,Date.now());
+ const bytes=Buffer.alloc(200),offset=97;
+ [0,-1.5,0,15,72.5].forEach((v,i)=>bytes.writeFloatBE(v,offset+i*4));
+ for(const i of [23,27,31])bytes.writeFloatBE(1,offset+i);
+ bytes.writeUInt16BE(4,offset+35);bytes.write("Joao",offset+37);
+ assert.equal(readNutrition(bytes,253,"errado").status,"user");
+ assert.equal(readNutrition(bytes,254,"Joao").status,"version");
+ assert.equal(readNutrition(Buffer.concat([bytes,bytes]),253,"Joao").status,"ambiguous");
+ const invalid=Buffer.from(bytes);invalid.writeFloatBE(0,offset+16);
+ assert.equal(readNutrition(invalid,253,"Joao").status,"range");
+ const file=join(dir,"food.db"),game=new DatabaseSync(file);
+ game.exec("CREATE TABLE networkPlayers(steamid TEXT,name TEXT,username TEXT,isDead INTEGER,worldversion INTEGER,data BLOB)");
+ game.prepare("INSERT INTO networkPlayers VALUES(?,?,?,?,?,?)").run(id,"Lia","Joao",0,253,bytes);game.close();
+ const [sheet]=readPlayers(file,[id]);assert.equal(sheet.players[0].detail,null);
+ const push=async s=>{
+  const res=await post("/api/coleta",{reading:null,sheets:[s]},{authorization:"Bearer "+token});
+  assert.equal(res.status,200);
+  return (await player(a,{action:"read"})).json();
+ };
+ const first=await push(sheet);
+ assert.equal(first.career.lives[0].nutrition.Calorias,0);
+ assert.equal(first.career.lives[0].nutrition["Proteínas (g)"],-1.5);
+ assert.equal(first.syncAudit.rows[0].fields["Nutrição"].state,"Atualizado");
+ const live=join(dir,"nutri.txt");writeFileSync(live,"CARCARA1\nP\tJoao\tLia\nWeight\t71\nEND");
+ const next=await push(readPlayers(file,[id],live)[0]);
+ assert.deepEqual(next.career.lives[0].weights,[72.5,71]);
+ assert.equal(next.career.lives[0].nutrition["Carboidratos (g)"],15);
+ const p=sheet.players[0];delete p.nutrition;p.nutritionStatus="layout";
+ const missing=await push(sheet);
+ assert.equal(missing.career.lives[0].nutrition["Peso (kg)"],71);
+ assert.ok(missing.syncAudit.rows[0].pending.includes("Nutrição"));
+ const other=await push({...sheet,players:[{...p,character:"Zeca"}]});
+ assert.equal(other.career.lives[0].nutrition,undefined);
 });
