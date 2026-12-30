@@ -1,3 +1,4 @@
+import { durationSeconds, gameDuration, quantity, nutrientUnit } from "@/lib/measurements";
 import { Region } from "./Region";
 import { Progress, progress } from "./Progress";
 import { Portrait } from "./Portrait";
@@ -36,6 +37,7 @@ export type Life = {
   online?: boolean;
   portrait?: number;
   hours?: number;
+  worldTimeSource?: "live" | "save";
   kills?: number;
   survivors?: number;
   sex?: string;
@@ -168,18 +170,7 @@ export const tasks = [
 const number = (v?: number) => typeof v === "number" && Number.isFinite(v);
 const fmt = (v?: number) =>
   number(v) ? v!.toLocaleString("pt-BR", { maximumFractionDigits: 3 }) : "0*";
-const dur = (h?: number) => {
-  if (!number(h)) return "0h*";
-  const s = Math.round(h! * 3600);
-  return [
-    s >= 86400 ? Math.floor(s / 86400) + "d" : "",
-    s >= 3600 ? (Math.floor(s / 3600) % 24) + "h" : "",
-    (Math.floor(s / 60) % 60) + "min",
-    s < 86400 ? (s % 60) + "s" : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
-};
+const dur = gameDuration;
 const date = (v?: number | string) =>
   v
     ? new Date(v).toLocaleString("pt-BR", {
@@ -442,7 +433,8 @@ export function Career({
           <div className="cr-kpis">
             {(
               [
-                [Clock3, "Sobrevivência", dur(p.hours)],
+                [Clock3, "Tempo de vida no jogo", dur(p.hours)],
+                [Clock3, "Tempo real conectado", durationSeconds(p.observed)],
                 [Skull, "Zumbis abatidos", fmt(p.kills)],
                 [Crosshair, "Sobreviventes abatidos", fmt(p.survivors)],
                 [
@@ -477,7 +469,7 @@ export function Career({
       </nav>
       {!demo && (
         <p className="cr-hint">
-          0* significa que ainda não há medição. O zero sem asterisco é um valor registrado.{" "}
+          0* indica dado não medido. Tempo no jogo vem do personagem; tempo real soma somente conexões observadas desde a coleta, sem estimar períodos ausentes.{" "}
           {own ? "Totais parciais consideram só as leituras disponíveis. " : ""}
           {native
             ? "Leitura experimental do salvamento 253. Ritmo por 24 h de jogo = abates × 24 ÷ horas de vida. "
@@ -505,16 +497,15 @@ export function Career({
                 items={{
                   Personagem: p.character,
                   Criação: date(p.created),
-                  "Tempo no jogo": number(p.hours) ? fmt(p.hours) + " h" : "0*",
+                  "Tempo de vida no mundo": dur(p.hours),
+                  "Fonte do tempo no jogo": p.worldTimeSource==="live"?"Leitura do jogo":p.worldTimeSource==="save"?"Último salvamento":"Sem fonte confirmada",
                   ...(own
                     ? {
                         "Primeira conexão registrada": date(p.seenFirst),
-                        "Primeiro registro da ficha": date(p.firstRead),
+                        "Primeiro registro da ficha": date(p.firstRead ?? p.firstSeen),
                         "Última conexão registrada": date(p.seenLast),
-                        "Última leitura da ficha": date(p.lastRead),
-                        "Tempo conectado observado": number(p.observed)
-                          ? fmt(p.observed! / 3600) + " h"
-                          : "0*",
+                        "Última leitura da ficha": date(p.lastRead ?? p.lastSeen),
+                        "Tempo real conectado (medido)": durationSeconds(p.observed),
                         "Sessões observadas": fmt(p.segments),
                       }
                     : {}),
@@ -585,7 +576,7 @@ export function Career({
                     Integridade estimada por região no último salvamento. A escala vai até 100. A
                     leitura não identifica o tipo de ferimento ou a causa da morte.
                   </p>
-                  <Bars items={p.regions} max={100} />
+                  <Bars items={p.regions} max={100} unit="%" />
                 </>
               )}
               {p.injuries?.length ? (
@@ -638,8 +629,8 @@ export function Career({
                   "Água ingerida (L)": "0*",
                   ...Object.fromEntries(
                     Object.entries(p.nutrition || {}).map(([k, v]) => [
-                      k,
-                      v < 0 ? fmt(Math.abs(v)) + " abaixo de zero" : fmt(v),
+                      k==="Calorias"?"Calorias (kcal)":k,
+                      quantity(v,nutrientUnit(k)),
                     ]),
                   ),
                 }}
@@ -649,7 +640,7 @@ export function Career({
               {p.weights && p.weights.length > 1 && (
                 <>
                   <p>
-                    {p.weights.join(" → ")} kg ·{" "}
+                    {p.weights.map(w=>quantity(w,"kg")).join(" → ")} ·{" "}
                     {p.weights.at(-1)! > p.weights.at(-2)!
                       ? "Ganhando"
                       : p.weights.at(-1) === p.weights.at(-2)
@@ -861,7 +852,7 @@ export function Career({
                 <Lines
                   items={{
                     "Quilômetros estimados":
-                      p.distance != null && p.distance > 0 ? fmt(p.distance) : "Sem trajeto medido",
+                      number(p.distance) ? quantity(p.distance,"km") : "Sem trajeto medido",
                     "Trechos registrados": fmt(p.trips),
                     "Primeira leitura do portal": date(p.firstRead),
                     "Última leitura do portal": date(p.lastRead),
@@ -916,7 +907,8 @@ export function Career({
                       .sort()
                       .at(-1),
                   ),
-                  "Tempo conectado observado": number(real) ? fmt(real! / 3600) + " h" : "0*",
+                  "Tempo real conectado (medido)": durationSeconds(real),
+                  "Tempo total no mundo": dur(hours),
                   "Sessões observadas": fmt(total("segments")),
                   "Zumbis no total": fmt(kills),
                   "Ritmo por 24 h de jogo":
