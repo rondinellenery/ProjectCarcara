@@ -291,3 +291,40 @@ test("horas e abates não dependem do peso e da nutrição",async()=>{
   const f=facts253(b,0,0);
   assert.equal(f.hours,1.539);assert.equal(f.kills,7);assert.equal(f.nutrition,undefined);
 });
+
+test("recupera morte por Steam, conta e período sem transferir os números ao próximo personagem",async()=>{
+ const a=session("recuperar"),id="76561198000000551",auth={authorization:"Bearer "+token};
+ db.prepare("INSERT INTO bridge_links VALUES(?,?,?)").run(a.id,id,Date.now());
+ const push=async(character,dead,counters=[])=>{
+ const r=await post("/api/coleta",{reading:null,sheets:[{sid:id,players:[{username:"Jon",character,dead,slot:"1"}],counters}]},auth);
+ assert.equal(r.status,200);
+ };
+ const lives=async()=> (await (await player(a,{action:"read"})).json()).career.lives;
+ await push("A",false);
+ db.prepare("UPDATE bridge_lives SET firstSeen=? WHERE sid=?").run(Date.now()-300000,id);
+ const evt={username:"Jon",at:Date.now()-10000,death:true,hours:1.539,kills:17};
+ await push("A",true,[{...evt,username:"Outra"},{...evt,at:Date.now()-999999}]);
+ assert.equal((await lives())[0].kills,undefined);
+ await push("A",true,[evt]);
+ await push("A",true);
+ await push("B",false,[evt]);
+ const rows=await lives(),old=rows.find(x=>x.character==="A"),next=rows.find(x=>x.character==="B");
+ assert.equal(old.hours,1.539);assert.equal(old.kills,17);assert.equal(old.worldTimeSource,"death");
+ assert.equal(next.kills,undefined);assert.equal(next.hours,undefined);
+});
+test("é possível ler abates sem XP, sem salvar dados brutos de log",async()=>{
+ const {event,counters}=await import("./life-counters.mjs");
+ const {writeFileSync}=await import("node:fs");
+ const line='[02-02-25 13:01:00.120] '+sid+' "demo" death perks={} traits=[] stats={"kills":22,"hours":4.5} health={} position=(10,3)';
+ writeFileSync(join(dir,'test_player.txt'),line);
+ assert.equal(counters(dir).bySteam.get(sid)[0].kills,22);
+ assert.equal(event(line).point.hours,4.5);assert.ok(!JSON.stringify(event(line)).includes('position'));
+ const file=join(dir,"telemetry.db"),game=new DatabaseSync(file);
+ game.exec("CREATE TABLE networkPlayers(steamid INTEGER,name TEXT,username TEXT,isDead INTEGER)");
+ game.prepare("INSERT INTO networkPlayers VALUES(?,?,?,?)").run(BigInt(sid),"Joao","demo",0);game.close();
+ const live=join(dir,'test-live.txt');
+ writeFileSync(live,'CARCARA1\nP\tdemo\tJoao\nkills\t12\nhours\t1.5\nEND');
+ const p=readPlayers(file,[sid],live)[0].players[0];
+ assert.equal(buildCareer([p]).lives[0].kills,12);
+ assert.equal(p.gameHours,1.5);
+});
