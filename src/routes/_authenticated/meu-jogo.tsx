@@ -78,6 +78,8 @@ function Game() {
   if (!user || user.id !== userId) return <p className="p-10">Verificando sessão…</p>;
   if(target) return <FriendProfile profile={visit.isError?undefined:visit.data?.sharedProfile} loading={visit.isLoading} error={visit.isError?"Ficha indisponível: é necessário ter uma amizade aceita.":undefined}/>;
   return (
+    <>
+    <SyncPanel data={(sheet.data as (Sheet & {syncAudit?: Audit})|undefined)?.syncAudit} failed={sheet.isError}/>
     <Survivor
       key={userId}
       uid={userId}
@@ -129,5 +131,45 @@ function Game() {
         }
       }}
     />
+    </>
   );
 }
+
+type Audit = {
+  online:boolean; stale:boolean; available:boolean; received?:number;
+  rows:Array<{id:string;name:string;checked?:number;archived:boolean;pending:string[];
+    fields:Record<string,{state:string;at?:number;changed?:number}>}>
+};
+const date=(t?:number)=>t?new Date(t).toLocaleString("pt-BR",{timeZone:"America/Fortaleza"}):"—";
+function SyncPanel({data,failed}:{data?:Audit;failed:boolean}){
+  if(!data&&!failed)return null;
+  const issues=data?.rows.filter(r=>!r.archived&&(!r.checked||r.pending.length||r.checked!==data.received))||[];
+  const notice=failed?"Falha ao consultar o portal. A página tentará novamente.":
+    !data?.available?"Salvamento indisponível. Aguardando o coletor.":
+    data.stale?"Sem envio da ficha há mais de 2 minutos. Exibindo histórico.":
+    !data.online?"Servidor sem sinal recente. Exibindo a última conferência.":
+    issues.length?issues.length+" ficha(s) com pendências na última coleta.":
+    data.rows.some(r=>!r.archived)?"Campos essenciais conferidos na última coleta.":"Sem ficha atual para conferir.";
+  return <section aria-label="Conferência automática" className="mx-auto max-w-6xl px-4 pt-5">
+    <details className="rounded border border-white/15 bg-black/20 p-4">
+      <summary className="cursor-pointer text-sm">
+        <strong className="mr-3">Conferência automática</strong>
+        <span className={failed||!data?.available||data.stale||!data.online||issues.length?"text-amber-300":"text-emerald-300"}>{notice}</span>
+        <span className="block mt-1 text-xs opacity-80">Último envio · {date(data?.received)} · Ver campo por campo</span>
+      </summary>
+      <p className="my-3 text-xs">Horários de Fortaleza. Conferido indica valor igual ao recebido. Preservado indica dado anterior sem nova confirmação. Um registro do jogo pode ser anterior ao envio. Traços, profissão, saúde, nutrição e tempo conectado dependem das fontes disponíveis.</p>
+      {data?.rows.map(r=><details key={r.id} className="border-t border-white/10 py-2 text-sm">
+        <summary className="cursor-pointer">{r.name} {r.archived?"· Histórico":""} · {date(r.checked)}
+          {!r.checked?" · Aguardando conferência":r.pending.length?" · Verificar "+r.pending.join(", "):""}</summary>
+        <div className="overflow-x-auto"><table className="w-full text-left text-xs">
+          <thead><tr>{["Campo","Resultado","Última confirmação","Última alteração observada"].map(t=><th key={t} className="p-2">{t}</th>)}</tr></thead>
+          <tbody>{Object.entries(r.fields).map(([k,v])=><tr key={k} className="border-t border-white/10">
+            <th className="p-2">{k}</th><td className={r.pending.includes(k)?"text-amber-300":""}>{v.state}</td>
+            <td className="p-2">{date(v.at)}</td><td>{date(v.changed)}</td>
+          </tr>)}</tbody>
+        </table></div>
+      </details>)}
+    </details>
+  </section>;
+}
+
