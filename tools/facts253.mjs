@@ -1,3 +1,4 @@
+import {savedJob} from "./character-fields.mjs";
 // Leitura experimental, somente para o layout observado em worldversion 253.
 // Âncoras relativas aos blocos de XP. Cada seção falha de modo independente.
 const marker = Buffer.from("0100000000000101", "hex");
@@ -140,7 +141,7 @@ function counters(b, end) {
 export function facts253(b, start, end) {
   const pre = b.subarray(0, start);
   const facts = { ...traits(b, start - 12), ...counters(b, end) };
-  if (pre.includes(Buffer.from("\x00\x10base:fireofficer"))) facts.profession = "Bombeiro";
+  const job=savedJob(pre);if(job)facts.profession=job;
   const regions = body(pre);
   if (regions) facts.regions = regions;
   return Object.keys(facts).length ? facts : undefined;
