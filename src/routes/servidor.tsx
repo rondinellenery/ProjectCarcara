@@ -102,9 +102,7 @@ function Servidor() {
               ))}
             </ul>
             <p className="border-t border-border p-4 text-sm text-muted-foreground">
-              O painel local mostra leituras recentes do jogo. O histórico de disponibilidade e de
-              ocupação ainda está em preparação. Ausência de resposta não comprova que o servidor
-              esteja desligado.
+              O painel usa a última leitura do jogo. Se a comunicação falhar, aguarde a próxima atualização antes de tentar conectar novamente.
             </p>
           </section>
         </div>
@@ -139,3 +137,4 @@ function Servidor() {
     </>
   );
 }
+
