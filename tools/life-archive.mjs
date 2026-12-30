@@ -43,7 +43,8 @@ const merge=(before,after)=>{
     ...Object.fromEntries(["causeEstimated","birth","birthConflict","cause","causeConflict","zeroAt","sampleTime"].filter(k=>before?.[k]!=null).map(k=>[k,before[k]])),
     ...(before?.area?{area:before.area,areaAt:before.areaAt,areaLog:before.areaLog}:{}),
     profession:after.profession??before?.profession,
-    nutrition:after.nutrition||before?.nutrition?{...before?.nutrition,...after.nutrition}:undefined,
+    nutrition:after.nutrition||before?.nutrition||d?.facts?.nutrition?{...old?.facts?.nutrition,...before?.nutrition,...d?.facts?.nutrition,...after.nutrition}:undefined,
+    nutritionStatus:after.nutritionStatus,nutritionAt:before?.nutritionAt,weights:before?.weights,
     diedAt:before?.diedAt,deathEvent:before?.deathEvent,deathConflict:before?.deathConflict,username:clean.username,character:clean.character,...(Number.isFinite(h)&&(!Number.isFinite(prior)||h>prior)?{gameHours:h,worldTimeSource:after.worldTimeSource||"save"}:Number.isFinite(prior)?{gameHours:prior,worldTimeSource:before?.worldTimeSource||"save"}:{}),dead:clean.dead===null&&before?.dead!=null?before.dead:clean.dead, ...(clean.slot!=null?{slot:clean.slot}:{}),detail:d?{
       xp:{...old?.xp,...d.xp},levels:{...old?.levels,...d.levels},
       facts:{...old?.facts,...d.facts,...(d.facts.nutrition?{nutrition:{...old?.facts?.nutrition,...d.facts.nutrition}}:{})}
@@ -67,6 +68,11 @@ export function recordLives(sid,players,at,presence){
     if(match&&parse(match.body).dead===true&&p.dead===false)match=null;
     const id=match?.id||randomUUID();
     const merged=merge(match?parse(match.body):null,p);
+    if(p.nutrition||p.detail?.facts?.nutrition){
+      merged.nutritionAt=at;
+      const kg=merged.nutrition?.["Peso (kg)"];
+      if(Number.isFinite(kg)&&merged.weights?.at(-1)!==kg)merged.weights=[...(merged.weights||[]),kg].slice(-30);
+    }
     if(p.area&&(!merged.area||!merged.diedAt)){
       merged.area=p.area;merged.areaAt=at;
     }
