@@ -1,3 +1,5 @@
+import {renderWorld} from "./world-grid.mjs";
+import {statSync} from "node:fs";
 import {details} from "./character-events.mjs";
 import {counters} from "./life-counters.mjs";
 // Envia telemetria e fichas privadas de SteamIDs já verificados no portal.
@@ -66,7 +68,21 @@ function status(message){
   if(!automatic)return;
   try{writeFileSync(join(process.env.LOCALAPPDATA,"Carcara-Coletor","estado.txt"),new Date().toLocaleString("pt-BR")+" | "+message+"\n");}catch{}
 }
-let lastRoster=0;
+let lastRoster=0,nextMap=0,mapStamp="";
+async function sendMap(){
+ if(Date.now()<nextMap)return;
+ nextMap=Date.now()+300000;
+ try{
+  const file=process.env.CARCARA_WORLD_XML||join(root,"Jogo-Principal","media","maps","Muldraugh, KY","worldmap.xml");
+  const stat=statSync(file),stamp=stat.size+"-"+stat.mtimeMs;
+  if(stamp===mapStamp)return;
+  const grid=await renderWorld(file);
+  const reply=await call("POST","?map=1",grid);
+  if(!reply.map)throw Error("portal");
+  mapStamp=stamp;
+  console.log("Mapa | base confirmada pelo portal.");
+ }catch(e){console.warn("Mapa |",e.code==="ENOENT"?"worldmap.xml ausente em Jogo-Principal.":e.message,"| Regioes continuam independentes.");}
+}
 async function tick(){
   let reading=local(port)||await queryStatus();
   if(reading&&(Date.now()-reading.at>=45000||reading.at>Date.now()+5000))reading=null;
@@ -76,13 +92,14 @@ async function tick(){
   const logs=counters(join(root,"Dados-Principal","Logs"));
   const sources=details(join(root,"Dados-Principal"));
   if(once)console.log("Fontes locais | CarcaraLeitura:",sources.moduleState,"| arquivo Lua:",sources.live?"encontrado":"nao encontrado","| amostras:",sources.counts.sample,"| causas:",sources.counts.cause,"| criacoes:",sources.counts.birth,"| entradas com 0 h:",sources.counts.zero);
-  let after="", count=0, detailed=0;
+  let after="", count=0, detailed=0,areas=0;
   const summary={lives:0,hours:0,kills:0,deaths:0};let received=0,missing=0;
   do{
     const list=await call("GET",after?"?after="+encodeURIComponent(after):"");
     if(!Array.isArray(list.sids)||list.sids.length>50||list.sids.some(x=>typeof x!=="string"||!/^7656\d{13}$/.test(x)))throw Error("Lista Steam inválida.");
     const data=readPlayers(save,list.sids,join(root,"Dados-Principal","Lua","carcara-observado.txt"));
     for(const sheet of data){
+      areas+=sheet.players?.filter(p=>p.area).length||0;
       sheet.counters=logs.bySteam.get(sheet.sid)||[];
       sheet.events=sources.bySteam.get(sheet.sid)||[];
     }
@@ -109,6 +126,8 @@ async function tick(){
       console.log("Diretório histórico:",roster.length,"nome(s) do jogo.");
     }
   }
+  if(once)console.log("Mapa | personagens com regiao no salvamento:",areas);
+  if(once||reading&&count>0)await sendMap();
   if(!reading)status("Servidor sem leitura. Portal avisado. Aguardando retorno.");
   if(reading)status("Envio confirmado | Jogadores: "+reading.players+"/"+reading.max+" | Personagens detalhados: "+detailed+" | Eventos com contadores: "+logs.events);
   if(once){
