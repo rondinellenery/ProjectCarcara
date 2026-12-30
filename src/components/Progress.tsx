@@ -41,8 +41,7 @@ export function Progress({
             <div>
               <b>{k}</b>
               <strong>
-                Nível {level}
-                {!xp && levels[k] == null ? "*" : ""} / 10
+                {level==null?"Nível sem leitura":`Nível ${level} / 10`}
               </strong>
             </div>
             <progress
@@ -60,7 +59,7 @@ export function Progress({
                     : "XP do nível indisponível"}
               </span>
               <span>
-                {step && level < 10
+                {step && level != null && level < 10
                   ? "Faltam " + f(step.remaining) + " XP para o nível " + (level + 1)
                   : ""}
               </span>
