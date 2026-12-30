@@ -234,3 +234,60 @@ test("coletor transmite identificador de slot sem BLOB bruto",()=>{
   const row=readPlayers(file,[sid])[0].players[0];
   assert.equal(row.slot,"2");assert.equal(row.character,"Personagem");
 });
+
+test("tempo real por vida: sem duplicatas, sem lacunas, congelado na morte, lixeira reversível",async()=>{
+  const a=session("clock-owner"),b=session("clock-friend"),sid="76561198000000041";
+  db.prepare("INSERT INTO bridge_links VALUES(?,?,?)").run(a.id,sid,Date.now());
+  const auth={authorization:"Bearer "+token};
+  const at=Date.now()-1000000;
+  const p=(character,dead,gameHours)=>({username:"Clock",character,dead,slot:"1",gameHours,worldTimeSource:"save"});
+  const push=async(stamp,names,players)=>assert.equal((await post("/api/coleta",{reading:{players:names.length,max:70,names,at:stamp},readingAgeMs:100,sheets:[{sid,players,verifiedAliases:["Clock"]}]},auth)).status,200);
+  const own=async()=> (await (await player(a,{action:"read"})).json());
+  await push(at,["Clock"],[p("A",false,1.539)]);
+  await push(at+15000,["Clock"],[p("A",false,1.7)]);
+  await push(at+15000,["Clock"],[p("A",false,1.6)]);
+  let life=(await own()).career.lives[0];
+  assert.equal(life.observed,15);assert.equal(life.hours,1.7);assert.equal(life.segments,1);
+  await push(at+30000,[],[p("A",false,1.7)]);
+  await push(at+45000,["Clock"],[p("A",false,1.8)]);
+  await push(at+60000,["Clock"],[p("A",false,1.9)]);
+  await push(at+180000,["Clock"],[p("A",false,2)]);
+  await push(at+195000,["Clock"],[p("A",true,2.1)]);
+  await push(at+210000,["Clock"],[p("B",false,0.1)]);
+  const ownSheet=await own();
+  life=ownSheet.career.lives.find(p=>p.character==="A");
+  assert.equal(life.observed,30);assert.equal(life.segments,3);assert.equal(life.hours,2.1);
+  assert.equal(ownSheet.career.lives.find(p=>p.character==="B").observed,0);
+  const {put}=await import("./accounts.mjs");
+  put("carcara_friends",[a.id,b.id].sort().join("|"),{sender:a.id,recipient:b.id,accepted:true});
+  assert.equal((await player(a,{action:"sharing",config:{enabled:true,allCharacters:true,lifeIds:[],fields:["progress"]}})).status,200);
+  assert.equal((await (await player(b,{action:"visit",target:a.id})).json()).sharedProfile.lives.find(p=>p.id===life.id).observed,30);
+  assert.equal((await player(b,{action:"hideLife",target:life.id})).status,404);
+  assert.equal((await player(a,{action:"hideLife",target:life.id})).status,200);
+  assert.equal((await own()).hiddenPlayers[0].id,life.id);
+  assert.ok(!(await own()).career.lives.some(p=>p.id===life.id));
+  assert.ok(!(await (await player(b,{action:"visit",target:a.id})).json()).sharedProfile.lives.some(p=>p.id===life.id));
+  assert.equal((await player(a,{action:"restoreLife",target:life.id})).status,200);
+  assert.equal((await own()).career.lives.find(p=>p.id===life.id).observed,30);
+});
+
+test("unidades de tempo e medidas",async()=>{
+  const {durationSeconds,gameDuration,quantity,nutrientUnit}=await import("../src/lib/measurements.ts");
+  assert.equal(gameDuration(1.539),"1 h 32 min 20 s");
+  assert.equal(durationSeconds(100),"1 min 40 s");
+  assert.equal(gameDuration(0),"0 s");
+  assert.equal(gameDuration(undefined),"Sem leitura");
+  assert.equal(quantity(75.25,"kg"),"75,25 kg");
+  assert.equal(quantity(81,"%"),"81%");
+  assert.equal(nutrientUnit("Calorias"),"kcal");
+});
+
+test("horas e abates não dependem do peso e da nutrição",async()=>{
+  const {facts253}=await import("./facts253.mjs");
+  const b=Buffer.alloc(240);b.fill(255,4,12);b.writeDoubleBE(1.539,108);b.writeInt32BE(7,116);b[120]=1;b.writeUInt16BE(9,121);b.write("base:belt",123);
+  const pos=142;
+  for(const offset of [23,27,31])b.writeFloatBE(1,pos+offset);
+  b.writeFloatBE(0,pos+16);b.writeUInt16BE(3,pos+35);b.write("abc",pos+37);
+  const f=facts253(b,0,0);
+  assert.equal(f.hours,1.539);assert.equal(f.kills,7);assert.equal(f.nutrition,undefined);
+});
