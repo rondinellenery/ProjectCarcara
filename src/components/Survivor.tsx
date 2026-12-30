@@ -1,3 +1,4 @@
+import { gameDuration, durationSeconds, quantity, nutrientUnit } from "@/lib/measurements";
 import { Career, type CareerData, type Life } from "./Career";
 import type { DirectoryMember } from "@/lib/local";
 import { matchesFriendName } from "@/lib/friend-search";
@@ -37,6 +38,7 @@ type Entry = { id: number; body: string; at: number; actor?: string | null };
 export type Sheet = {
   diagnostic?: string[];
   sharing?: Sharing;
+  hiddenPlayers?: Player[];
   sharedProfile?: SharedProfile;
   career?: CareerData;
   ending?: string;
@@ -58,6 +60,8 @@ export type RequestData = {
     | "edit"
     | "remove"
     | "read"
+    | "hideLife"
+    | "restoreLife"
     | "sharing"
     | "visit";
   config?: Sharing;
@@ -338,8 +342,7 @@ export function Survivor(props: Props) {
                 {players.map((p, i) => {
                   const k = actorKey(p);
                   return (
-                    <button
-                      key={p.id || k + i}
+                    <div className="sv-life-row" key={p.id || k + i}><button
                       aria-pressed={actor === k}
                       className={
                         "sv-card " + (p.dead === false ? "live" : p.dead ? "dead" : "unknown")
@@ -357,6 +360,8 @@ export function Survivor(props: Props) {
                       </span>
                       <ArrowRight className="sv-arrow" />
                     </button>
+                    {!preview&&p.id&&<button type="button" className="sv-btn sv-trash" aria-label={`Remover ${label(p)} da ficha`} title="Mover para lixeira" disabled={busy} onClick={async()=>{if(confirm("Remover este personagem da ficha e da visualização dos amigos? Pode restaurá-lo na lixeira.")){if(await save({action:"hideLife",target:p.id})){pick("");setSelectedLifeId("");}}}}><Trash2 size={17}/></button>}
+                    </div>
                   );
                 })}
               </div>
@@ -373,6 +378,7 @@ export function Survivor(props: Props) {
                 </p>
               </div>
             )}
+            {!!data?.hiddenPlayers?.length&&!preview&&<details className="sv-box sv-bin"><summary><Trash2 size={16}/> Lixeira ({data.hiddenPlayers.length})</summary><p className="sv-help">Personagens removidos da ficha e do compartilhamento. Restaure se mudar de ideia.</p>{data.hiddenPlayers.map(p=><div className="sv-member" key={p.id}><b>{label(p)}</b><button className="sv-btn" disabled={busy} onClick={()=>void save({action:"restoreLife",target:p.id})}>Restaurar</button></div>)}</details>}
             <p className="sv-help">
               Cada vida é preservada separadamente. Arquivado não significa necessariamente morto; o estado corresponde à última leitura disponível.
             </p>
@@ -744,7 +750,7 @@ function Community({ uid, cards, friends, social, socialError, preview, director
 
 const SHARE_FIELDS: {id:ShareField; label:string; description:string}[] = [
   {id:"traits",label:"Características",description:"Profissão e traços identificados"},
-  {id:"progress",label:"Carreira e habilidades",description:"XP, níveis, abates e tempo de sobrevivência"},
+  {id:"progress",label:"Carreira e habilidades",description:"XP, níveis, abates, tempo no jogo e tempo real medido"},
   {id:"health",label:"Saúde",description:"Último estado corporal disponível"},
   {id:"nutrition",label:"Nutrição",description:"Peso e nutrientes disponíveis"},
 ];
@@ -783,8 +789,8 @@ function SharingPanel({config,lives,busy,save}:{config:Sharing;lives:Life[];busy
 export function FriendProfile({profile,loading,error}:{profile?:SharedProfile;loading:boolean;error?:string}){
   const [selected,select]=useState("");
   const p=profile?.lives.find(l=>l.id===selected)||profile?.lives[0];
-  const stat=(label:string,n:unknown)=><div className="sv-share-stat" key={label}><span>{label}</span><b>{typeof n==="number"?n.toLocaleString("pt-BR",{maximumFractionDigits:2}):"Sem leitura"}</b></div>;
-  const values=(data:Record<string,number>|undefined)=>data&&Object.keys(data).length?Object.entries(data).map(([k,v])=>stat(k,v)):<p className="sv-help">Nenhuma medição disponível.</p>;
+  const stat=(label:string,n:unknown,unit="")=><div className="sv-share-stat" key={label}><span>{label}</span><b>{typeof n==="string"?n:quantity(typeof n==="number"?n:undefined,unit)}</b></div>;
+  const values=(data:Record<string,number>|undefined,health=false)=>data&&Object.keys(data).length?Object.entries(data).map(([k,v])=>stat(k,v,health?"%":nutrientUnit(k))):<p className="sv-help">Nenhuma medição disponível.</p>;
   return <main className="surv">
     <a className="sv-btn" href="/meu-jogo#amigos">← Voltar aos meus amigos</a>
     <header className="sv-box"><p className="sv-kicker">Ficha compartilhada</p><h1>{profile?.nick||"Sobrevivente"}</h1><p>Visualização exclusiva para amizades aceitas.</p></header>
@@ -794,8 +800,8 @@ export function FriendProfile({profile,loading,error}:{profile?:SharedProfile;lo
       </section>
       {p&&<><section className="sv-box"><h2>{p.character||"Sem nome"}</h2><p className="sv-help">{p.firstSeen?"Primeiro registro: "+date(p.firstSeen):""}{p.lastSeen?" · Última leitura: "+date(p.lastSeen):""}</p>
         {profile.fields.includes("traits")&&<><h3>Características</h3><p>{p.profession||"Profissão sem leitura"}</p><p>{[...(p.positive||[]),...(p.negative||[])].join(" · ")||"Traços sem leitura"}</p></>}
-        {profile.fields.includes("progress")&&<><h3>Carreira</h3><div className="sv-share-grid">{stat("Horas de sobrevivência",p.hours)}{stat("Zumbis eliminados",p.kills)}</div><h3>Níveis de habilidades e XP</h3><div className="sv-share-grid">{p.native253?Object.entries(p.native253.xp).map(([k,v])=><div key={k} className="sv-share-stat"><span>{k}</span><b>Nível {p.native253?.levels[k]??"—"} · {v.toLocaleString("pt-BR",{maximumFractionDigits:2})} XP</b></div>):<p>Sem leitura de habilidades.</p>}</div></>}
-        {profile.fields.includes("health")&&<><h3>Saúde corporal (última leitura)</h3><div className="sv-share-grid">{values(p.regions)}</div></>}
+        {profile.fields.includes("progress")&&<><h3>Carreira</h3><div className="sv-share-grid">{stat("Tempo de vida no jogo",gameDuration(p.hours))}{stat("Tempo real conectado (medido)",durationSeconds(p.observed))}{stat("Sessões observadas",p.segments)}{stat("Zumbis eliminados",p.kills)}</div><h3>Níveis de habilidades e XP</h3><div className="sv-share-grid">{p.native253?Object.entries(p.native253.xp).map(([k,v])=><div key={k} className="sv-share-stat"><span>{k}</span><b>Nível {p.native253?.levels[k]??"—"} · {v.toLocaleString("pt-BR",{maximumFractionDigits:2})} XP</b></div>):<p>Sem leitura de habilidades.</p>}</div></>}
+        {profile.fields.includes("health")&&<><h3>Saúde corporal (última leitura)</h3><div className="sv-share-grid">{values(p.regions,true)}</div></>}
         {profile.fields.includes("nutrition")&&<><h3>Nutrição</h3><div className="sv-share-grid">{values(p.nutrition)}</div></>}
         {!profile.fields.length&&<p>Este amigo compartilhou apenas a identificação dos personagens.</p>}
       </section></>}
