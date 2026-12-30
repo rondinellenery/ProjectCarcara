@@ -469,3 +469,9 @@
 .cr-map-dialog::backdrop{background:#040704eb}
 .cr-map-dialog .cr-actions{display:flex;flex-wrap:wrap;gap:6px}
 .cr-map-dialog img{max-width:none}
+
+.cr-grid > .cr-panel:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.cr-grid > .cr-panel { min-width: 0; overflow-wrap: anywhere; }
+.cr-learning { list-style: none; padding: 0; margin: 8px 0 0; max-height: 24rem; overflow-y: auto; }
+.cr-learning li { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.cr-learning li:last-child { border: 0; }
