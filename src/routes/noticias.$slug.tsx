@@ -1,3 +1,4 @@
+import { Cover, EventDate } from "@/components/Bulletin";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
@@ -34,8 +35,8 @@ function Noticia() {
   if (!item) return <RouteNotFound />;
   return (
     <article className="mx-auto max-w-3xl px-4 py-12">
-      <Link to="/noticias" className="inline-flex items-center gap-1 font-mono text-xs uppercase tracking-widest text-ops hover:underline">
-        <ArrowLeft className="size-3" aria-hidden="true" /> Todas as notícias
+      <Link hash={item.category==="Eventos"?"eventos":"noticias"} to="/noticias" className="inline-flex items-center gap-1 font-mono text-xs uppercase tracking-widest text-ops hover:underline">
+        <ArrowLeft className="size-3" aria-hidden="true" /> {item.category==="Eventos"?"Todos os eventos":"Todas as notícias"}
       </Link>
       <p className="field-label mt-6 text-alert">
         {item.category}
@@ -46,8 +47,10 @@ function Noticia() {
         )}
       </p>
       <h1 className="mt-2 text-4xl font-bold sm:text-5xl">{item.title}</h1>
+      <EventDate item={item}/><Cover item={item} full/>
       {item.excerpt && <p className="mt-4 text-lg text-muted-foreground">{item.excerpt}</p>}
       <div className="mt-8 whitespace-pre-wrap border-t border-border pt-8 leading-relaxed">{item.body}</div>
     </article>
   );
 }
+
