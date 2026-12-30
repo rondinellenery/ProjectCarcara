@@ -8,6 +8,7 @@ const save=db.prepare("INSERT OR REPLACE INTO bridge_audit VALUES(?,?,?)");
 const fields=p=>{
  const d=p?.detail,f=d?.facts;
  const out={
+  ...(p?.dead?{"Data da morte no jogo":p.deathEvent??(p.died?Date.parse(p.died):undefined)}:{}),
   "Personagem":p?.character,"Usuário":p?.username,"Vivo ou morto":p?.dead,
   "Tempo no jogo":p?.gameHours??f?.hours,"Zumbis abatidos":p?.gameKills??f?.kills,
   "Tempo conectado":p?.observed,"Profissão":f?.profession,"Traços positivos":f?.positive,
@@ -35,7 +36,7 @@ export function audit(before,after,inputs,ids,evidence,now){
   for(const key of new Set([...Object.keys(stored),...Object.keys(incoming)])){
    const v=stored[key],changed=!equal(v,old[key]);
    let expected=incoming[key],at=now;
-   const point=log?.[key==="Tempo no jogo"?"hours":key==="Zumbis abatidos"?"kills":"_"];
+   const point=log?.[key==="Tempo no jogo"?"hours":key==="Zumbis abatidos"?"kills":key==="Data da morte no jogo"?"deathEvent":"_"];
    if(point&&(!present(expected)||point.value>expected)){expected=point.value;at=point.at;}
    if(key==="Tempo conectado"&&life.seenLast!=null&&life.seenLast!==previous.get(life.id)?.seenLast)expected=life.observed;
    const partial=present(expected)&&typeof expected==="object"&&!Array.isArray(expected)&&
