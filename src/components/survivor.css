@@ -628,3 +628,9 @@
 .sv-share-stat{display:flex;flex-direction:column;gap:4px;padding:12px;border:1px solid var(--edge);min-width:0;overflow-wrap:anywhere;}
 .sv-share-stat span{color:#a5a79d;font-size:12px;}
 .sv-member{flex-wrap:wrap;}
+
+.sv-life-row{display:flex;align-items:stretch;gap:6px;min-width:0;}
+.sv-life-row>.sv-card{flex:1;min-width:0;}
+.sv-trash{align-self:center;flex:none;padding:8px;color:#c68e7d;}
+.sv-bin{margin-top:14px;}
+.sv-bin summary{display:flex;align-items:center;gap:8px;cursor:pointer;color:#c3ccba;}
