@@ -41,6 +41,7 @@ const merge=(before,after)=>{
   const fresh=Number.isFinite(newKills)&&(!Number.isFinite(oldKills)||newKills>oldKills);
   return {gameKills:fresh?newKills:oldKills,killSource:fresh?(after.gameKills!=null?"live":"save"):before?.killSource,
     ...Object.fromEntries(["causeEstimated","birth","birthConflict","cause","causeConflict","zeroAt","sampleTime"].filter(k=>before?.[k]!=null).map(k=>[k,before[k]])),
+    ...(before?.area?{area:before.area,areaAt:before.areaAt,areaLog:before.areaLog}:{}),
     profession:after.profession??before?.profession,
     nutrition:after.nutrition||before?.nutrition?{...before?.nutrition,...after.nutrition}:undefined,
     diedAt:before?.diedAt,deathEvent:before?.deathEvent,deathConflict:before?.deathConflict,username:clean.username,character:clean.character,...(Number.isFinite(h)&&(!Number.isFinite(prior)||h>prior)?{gameHours:h,worldTimeSource:after.worldTimeSource||"save"}:Number.isFinite(prior)?{gameHours:prior,worldTimeSource:before?.worldTimeSource||"save"}:{}),dead:clean.dead===null&&before?.dead!=null?before.dead:clean.dead, ...(clean.slot!=null?{slot:clean.slot}:{}),detail:d?{
@@ -66,6 +67,9 @@ export function recordLives(sid,players,at,presence){
     if(match&&parse(match.body).dead===true&&p.dead===false)match=null;
     const id=match?.id||randomUUID();
     const merged=merge(match?parse(match.body):null,p);
+    if(p.area&&(!merged.area||!merged.diedAt)){
+      merged.area=p.area;merged.areaAt=at;
+    }
     if(merged.dead===true&&!merged.diedAt)merged.diedAt=at;
     const body=JSON.stringify(merged);
     if(match)db.prepare("UPDATE bridge_lives SET slot=?,body=?,lastSeen=?,archived=0 WHERE id=?").run(k,body,Math.max(at,match.lastSeen),id);
@@ -161,9 +165,14 @@ export function recoverCounters(sid,points,now,evidence=new Map()){
   if(x.death&&p.dead===true&&!p.deathConflict&&((Number.isFinite(x.hours)&&x.hours>=0&&x.hours<=1e6)||(Number.isSafeInteger(x.kills)&&x.kills>=0&&x.kills<=1e7))){
    // A second distinct event in this life makes the attribution uncertain.
    if(p.deathEvent&&p.deathEvent!==x.at){
+    if(p.areaLog){delete p.area;delete p.areaAt;delete p.areaLog;}
     delete p.deathEvent;delete proof.deathEvent;p.deathConflict=true;changes.add(r);
    }else{
     if(!p.deathEvent){p.deathEvent=x.at;changes.add(r);}
+    if(!p.area&&Array.isArray(x.area)&&x.area.length===2&&x.area.every(v=>Number.isSafeInteger(v)&&v>=500&&v<=150500&&v%1000===500)){
+     p.area=x.area;p.areaAt=x.at;p.areaLog=true;changes.add(r);
+    }
+    if(p.areaLog)proof.area={at:x.at,value:p.area};
     proof.deathEvent={value:x.at,at:x.at};
    }
   }
