@@ -1,4 +1,7 @@
-import {PrivateMap} from "@/components/PrivateMap"
+import { Accounts } from "@/components/admin/Accounts";
+import {ServerPanel} from "@/components/ServerPanel";
+import {useQuery} from "@tanstack/react-query";
+import {portalQuery} from "@/lib/portal.queries";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { ContentTab } from "@/components/admin/ContentTab";
 import { MaintenanceTab } from "@/components/admin/MaintenanceTab";
@@ -38,13 +41,14 @@ const TABS = [
   ["config", "Configurações"],
   ["regras", "Regras"],
   ["tutoriais", "Tutoriais"],
-  ["noticias", "Notícias"],
+  ["noticias", "Notícias"], ["eventos", "Eventos"],
   ["manutencoes", "Manutenções"],
   ["usuarios", "Usuários"],
   ["auditoria", "Auditoria"],
 ] as const;
 
 function Admin() {
+  const portal=useQuery(portalQuery);
   const { userId, isOwner } = Route.useRouteContext();
   return (
     <div className="mx-auto max-w-6xl px-4 py-12">
@@ -58,15 +62,17 @@ function Admin() {
             </TabsTrigger>
           ))}
         </TabsList>
-        <TabsContent value="painel" className="mt-6"><DashboardTab /><PrivateMap /></TabsContent>
+        <TabsContent value="painel" className="mt-6"><DashboardTab />{portal.data&&<div className="mt-6"><ServerPanel portal={portal.data}/></div>}</TabsContent>
         <TabsContent value="config" className="mt-6"><SettingsTab /></TabsContent>
         <TabsContent value="regras" className="mt-6"><ContentTab kind="regra" /></TabsContent>
         <TabsContent value="tutoriais" className="mt-6"><ContentTab kind="tutorial" /></TabsContent>
         <TabsContent value="noticias" className="mt-6"><NewsTab userId={userId} /></TabsContent>
+        <TabsContent value="eventos" className="mt-6"><NewsTab userId={userId} events /></TabsContent>
         <TabsContent value="manutencoes" className="mt-6"><MaintenanceTab /></TabsContent>
-        <TabsContent value="usuarios" className="mt-6"><UsersTab isOwner={isOwner} /></TabsContent>
+        <TabsContent value="usuarios" className="mt-6">{isOwner ? <Accounts /> : <UsersTab isOwner={false} />}</TabsContent>
         <TabsContent value="auditoria" className="mt-6"><AuditTab /></TabsContent>
       </Tabs>
     </div>
   );
 }
+
