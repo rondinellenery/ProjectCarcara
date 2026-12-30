@@ -92,6 +92,7 @@ async function tick(){
   const logs=counters(join(root,"Dados-Principal","Logs"));
   const sources=details(join(root,"Dados-Principal"));
   if(once)console.log("Fontes locais | CarcaraLeitura:",sources.moduleState,"| arquivo Lua:",sources.live?"encontrado":"nao encontrado","| amostras:",sources.counts.sample,"| causas:",sources.counts.cause,"| criacoes:",sources.counts.birth,"| entradas com 0 h:",sources.counts.zero);
+  const nutritionStats={};
   let after="", count=0, detailed=0,areas=0;
   const summary={lives:0,hours:0,kills:0,deaths:0};let received=0,missing=0;
   do{
@@ -99,6 +100,7 @@ async function tick(){
     if(!Array.isArray(list.sids)||list.sids.length>50||list.sids.some(x=>typeof x!=="string"||!/^7656\d{13}$/.test(x)))throw Error("Lista Steam inválida.");
     const data=readPlayers(save,list.sids,join(root,"Dados-Principal","Lua","carcara-observado.txt"));
     for(const sheet of data){
+      for(const p of sheet.players||[])nutritionStats[p.nutritionStatus]=(nutritionStats[p.nutritionStatus]||0)+1;
       areas+=sheet.players?.filter(p=>p.area).length||0;
       sheet.counters=logs.bySteam.get(sheet.sid)||[];
       sheet.events=sources.bySteam.get(sheet.sid)||[];
@@ -126,6 +128,7 @@ async function tick(){
       console.log("Diretório histórico:",roster.length,"nome(s) do jogo.");
     }
   }
+  if(once)console.log("Nutricao | leitura local",JSON.stringify(nutritionStats));
   if(once)console.log("Mapa | personagens com regiao no salvamento:",areas);
   if(once||reading&&count>0)await sendMap();
   if(!reading)status("Servidor sem leitura. Portal avisado. Aguardando retorno.");
