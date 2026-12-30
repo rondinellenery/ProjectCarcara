@@ -1,3 +1,4 @@
+import {details} from "./character-events.mjs";
 import {counters} from "./life-counters.mjs";
 // Envia telemetria e fichas privadas de SteamIDs já verificados no portal.
 import { createSocket } from "node:dgram";
@@ -73,18 +74,24 @@ async function tick(){
   await call("POST","",envelope(reading,[]));
   hadReading=!!reading;
   const logs=counters(join(root,"Dados-Principal","Logs"));
+  const sources=details(join(root,"Dados-Principal"));
+  if(once)console.log("Fontes locais | CarcaraLeitura:",sources.moduleState,"| arquivo Lua:",sources.live?"encontrado":"nao encontrado","| amostras:",sources.counts.sample,"| causas:",sources.counts.cause,"| criacoes:",sources.counts.birth,"| entradas com 0 h:",sources.counts.zero);
   let after="", count=0, detailed=0;
   const summary={lives:0,hours:0,kills:0,deaths:0};let received=0,missing=0;
   do{
     const list=await call("GET",after?"?after="+encodeURIComponent(after):"");
     if(!Array.isArray(list.sids)||list.sids.length>50||list.sids.some(x=>typeof x!=="string"||!/^7656\d{13}$/.test(x)))throw Error("Lista Steam inválida.");
     const data=readPlayers(save,list.sids,join(root,"Dados-Principal","Lua","carcara-observado.txt"));
-    for(const sheet of data)sheet.counters=logs.bySteam.get(sheet.sid)||[];
+    for(const sheet of data){
+      sheet.counters=logs.bySteam.get(sheet.sid)||[];
+      sheet.events=sources.bySteam.get(sheet.sid)||[];
+    }
     detailed+=data.reduce((n,s)=>n+(s.players||[]).filter(p=>p.detail).length,0);
     for(let i=0;i<data.length;i+=1){
       const current=reading&&Date.now()-reading.at<45000?reading:local(port)||await queryStatus();
       if(data[i].players===null)missing++;
       const reply=await call("POST","",{...envelope(current,data.slice(i,i+1)),report:once});
+      if(once&&reply.receipt?.details)console.log("Portal | dados por conta",reply.receipt.details);
       if(once&&reply.receipt){received++;for(const k of Object.keys(summary))summary[k]+=reply.receipt[k];}
     }
     count+=list.sids.length;
