@@ -40,7 +40,10 @@ const merge=(before,after)=>{
   const newKills=after.gameKills??d?.facts?.kills;
   const fresh=Number.isFinite(newKills)&&(!Number.isFinite(oldKills)||newKills>oldKills);
   return {gameKills:fresh?newKills:oldKills,killSource:fresh?(after.gameKills!=null?"live":"save"):before?.killSource,
-    diedAt:before?.diedAt,username:clean.username,character:clean.character,...(Number.isFinite(h)&&(!Number.isFinite(prior)||h>prior)?{gameHours:h,worldTimeSource:after.worldTimeSource||"save"}:Number.isFinite(prior)?{gameHours:prior,worldTimeSource:before?.worldTimeSource||"save"}:{}),dead:clean.dead===null&&before?.dead!=null?before.dead:clean.dead, ...(clean.slot!=null?{slot:clean.slot}:{}),detail:d?{...d,facts:{...old?.facts,...d.facts}}:old};
+    diedAt:before?.diedAt,username:clean.username,character:clean.character,...(Number.isFinite(h)&&(!Number.isFinite(prior)||h>prior)?{gameHours:h,worldTimeSource:after.worldTimeSource||"save"}:Number.isFinite(prior)?{gameHours:prior,worldTimeSource:before?.worldTimeSource||"save"}:{}),dead:clean.dead===null&&before?.dead!=null?before.dead:clean.dead, ...(clean.slot!=null?{slot:clean.slot}:{}),detail:d?{
+      xp:{...old?.xp,...d.xp},levels:{...old?.levels,...d.levels},
+      facts:{...old?.facts,...d.facts,...(d.facts.nutrition?{nutrition:{...old?.facts?.nutrition,...d.facts.nutrition}}:{})}
+    }:old};
 };
 export function recordLives(sid,players,at,presence){
   if(!Array.isArray(players))return;
@@ -68,6 +71,7 @@ export function recordLives(sid,players,at,presence){
     observeLife(id,p,players,presence);
   }
   for(const r of active)if(!used.has(r.id)){db.prepare("UPDATE bridge_lives SET archived=1 WHERE id=?").run(r.id);close(r.id);}
+  return [...used];
 }
 export function ensureArchive(sid){
   if(db.prepare("SELECT 1 FROM bridge_archive_initialized WHERE sid=?").get(sid))return;
@@ -133,7 +137,7 @@ export function visitFriend(uid,target){
 
 // O registro de jogo pode trazer apenas o usuário do slot.
 // Associe somente quando Steam, usuário e período indicam uma vida única.
-export function recoverCounters(sid,points,now){
+export function recoverCounters(sid,points,now,evidence=new Map()){
  if(!Array.isArray(points)||!points.length||points.length>100)return;
  const lives=rows(sid).map(r=>({...r,p:parse(r.body)}));
  const changes=new Set();
@@ -144,6 +148,13 @@ export function recoverCounters(sid,points,now){
   const r=candidates[0],p=r.p;
   if(x.death&&p.dead!==true&&!r.archived)continue;
   if(!x.death&&lives.some(other=>other!==r&&other.p.username===p.username&&other.firstSeen>r.firstSeen&&other.firstSeen<=x.at))continue;
+  const proof=evidence.get(r.id)||{};
+  for(const key of ["hours","kills"]){
+   const value=x[key];
+   if(!Number.isFinite(value)||value<0||(key==="hours"?value>1e6:!Number.isSafeInteger(value)||value>1e7))continue;
+   if(!proof[key]||proof[key].value<value||(proof[key].value===value&&proof[key].at<x.at))proof[key]={at:x.at,value};
+  }
+  evidence.set(r.id,proof);
   const source=x.death?"death":"log";
   if(Number.isFinite(x.hours)&&x.hours>=0&&x.hours<=1e6&&x.hours>(p.gameHours??p.detail?.facts?.hours??-1)){
    p.gameHours=x.hours;p.worldTimeSource=source;changes.add(r);
