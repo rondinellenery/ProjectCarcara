@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { Check, Copy, ExternalLink, Gamepad2, Wifi, CircleHelp } from "lucide-react";
+import { Check, Copy, ExternalLink, Gamepad2, CircleHelp } from "lucide-react";
 import { toast } from "sonner";
 import { RouteError, RouteNotFound } from "@/components/RouteStates";
 import { Button } from "@/components/ui/button";
@@ -74,9 +74,19 @@ function Jogar() {
   const [step, setStep] = useState(0);
 
   useEffect(() => {
-    if (window.location.hash === "#primeiros-passos") setStep(4);
+    const hash=window.location.hash;
+    if(hash==="#primeiros-passos")setStep(4);
+    if(/^#etapa-[1-5]$/.test(hash)){
+      setStep(Number(hash.slice(-1))-1);
+      requestAnimationFrame(()=>document.getElementById("primeiros-passos")?.scrollIntoView());
+    }
   }, []);
 
+  function go(i:number){
+    setStep(i);
+    window.history.replaceState(window.history.state,"","#etapa-"+(i+1));
+    document.getElementById("primeiros-passos")?.scrollIntoView({behavior:"smooth"});
+  }
   const currentContent = portal.content.find((c) => c.kind === "tutorial" && c.id === `tutorial-${step}`);
   const stepTitle = (i: number) => STEPS[i];
   const password = settings.public_join_password || null;
@@ -86,36 +96,23 @@ function Jogar() {
       <div className="relative isolate overflow-hidden border-b border-border">
         <img src={worldImage} alt="" width={1672} height={941} fetchPriority="high" className="absolute inset-0 -z-20 size-full object-cover object-[65%_center]" />
         <div className="absolute inset-0 -z-10 bg-linear-to-r from-background/95 via-background/85 to-background/40" />
-        <header className="mx-auto max-w-6xl px-5 py-16 sm:py-20">
+        <header className="mx-auto max-w-6xl px-5 py-7 sm:py-10">
           <p className="field-label text-alert">Seu primeiro dia · Guia do sobrevivente</p>
-          <h1 className="mt-4 text-5xl font-bold sm:text-7xl">Jogar agora</h1>
+          <h1 className="mt-4 text-4xl font-bold sm:text-5xl">Como entrar no servidor</h1>
           <p className="mt-5 max-w-xl leading-relaxed text-foreground/80">Cinco passos para sair do zero e entrar no servidor {settings.server_name}, mesmo que você nunca tenha jogado online.</p>
         </header>
       </div>
       <div className="mx-auto max-w-5xl px-4 py-10">
-        <section className="panel mb-8 overflow-hidden" aria-labelledby="dados-acesso">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card p-5">
-            <div>
-              <p className="field-label text-ops"><Wifi className="mr-1 inline size-4" aria-hidden="true" /> Acesso ao servidor</p>
-              <h2 id="dados-acesso" className="mt-1 text-2xl font-bold">{settings.server_name}</h2>
-              <p className="mt-1 text-sm text-muted-foreground">{settings.game} · {settings.build}</p>
-            </div>
-            <Button onClick={() => { setStep(2); document.getElementById("primeiros-passos")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}><Gamepad2 aria-hidden="true" /> Ver como conectar</Button>
-          </div>
-          <div className="grid gap-3 p-5 sm:grid-cols-2">
-            <CopyField label="Nome do servidor" value={settings.server_name} />
-            <CopyField label="IP / endereço público" value={settings.server_address} />
-            <CopyField label="Porta do jogo" value={String(settings.steam_port)} />
-            <CopyField label="Senha do servidor" value={password} empty="Consulte a administração antes de conectar" />
-            <p className="text-sm text-muted-foreground sm:col-span-2">A senha do servidor é compartilhada. O usuário e a senha pessoais são criados dentro do jogo e não são os dados de login do portal ou da Steam.</p>
-          </div>
-        </section>
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-muted-foreground">Comece pela etapa 1 ou vá direto aos dados de conexão.</p>
+          <Button variant="outline" onClick={()=>go(2)}><Gamepad2/> Já tenho o jogo · Ver IP, porta e senha</Button>
+        </div>
         <ol className="grid gap-2 sm:grid-cols-5" aria-label="Etapas">
           {STEPS.map((label, i) => (
             <li key={label}>
               <button
                 type="button"
-                onClick={() => setStep(i)}
+                onClick={() => go(i)}
                 aria-current={step === i ? "step" : undefined}
                 className={cn(
                   "w-full cursor-pointer border px-3 py-2 text-left transition-colors",
@@ -129,13 +126,14 @@ function Jogar() {
           ))}
         </ol>
 
-        <section className="panel mt-6 p-6" aria-live="polite" id="primeiros-passos">
+        <section className="panel mt-6 scroll-mt-32 p-5" aria-live="polite" id="primeiros-passos">
+          <progress className="mb-4 h-1 w-full accent-amber-400" aria-label="Progresso do guia" value={step+1} max={5}/>
           <h2 className="text-2xl font-semibold">
             Etapa {step + 1} — {stepTitle(step)}
           </h2>
 
 
-          {step < 4 && <figure className="mt-6"><img src={tutorialImage} alt="Esquema: instalar o jogo, escolher a versão e conectar pelos favoritos" width={2160} height={720} className="aspect-[3/1] w-full object-contain" /><figcaption className="mt-1 text-xs text-muted-foreground">Ilustração esquemática produzida para o Carcará do Sertão — não é uma captura da Steam ou do jogo.</figcaption></figure>}
+          {step === 0 && <figure className="mt-6"><img src={tutorialImage} alt="Esquema: instalar o jogo, escolher a versão e conectar pelos favoritos" width={2160} height={720} className="aspect-[3/1] w-full object-contain" /><figcaption className="mt-1 text-xs text-muted-foreground">Ilustração esquemática produzida para o Carcará do Sertão — não é uma captura da Steam ou do jogo.</figcaption></figure>}
           {step === 0 && (
             <div className="mt-4 space-y-4 text-muted-foreground">
               <ol className="list-decimal space-y-2 pl-5">
@@ -176,9 +174,9 @@ function Jogar() {
               </ol>
               <div className="grid gap-3 sm:grid-cols-2">
                 <CopyField label="Nome (favorito)" value={settings.server_name} />
-                <CopyField label="IP" value={settings.server_address} />
+                <CopyField label="IP / endereço público" value={settings.server_address} />
                 <CopyField label="Porta" value={String(settings.steam_port)} />
-                <CopyField label="Senha do servidor" value={password} empty="Consulte a administração" />
+                <CopyField label="Senha do servidor" value={password} empty="Consulte a administração antes de conectar" />
               </div>
               <dl className="grid gap-3 sm:grid-cols-2">
                 <div className="border border-border p-3"><dt className="font-semibold">Usuário / Account username</dt><dd className="mt-1 text-sm text-muted-foreground">Escolha um nome para sua conta do jogo. Ao retornar, use o mesmo nome para recuperar o acesso.</dd></div>
@@ -227,11 +225,11 @@ function Jogar() {
             </details>
           )}
           <div className="mt-8 flex justify-between gap-3 border-t border-border pt-4">
-            <Button variant="outline" onClick={() => setStep((s) => Math.max(0, s - 1))} disabled={step === 0}>
+            <Button variant="outline" onClick={() => go(step-1)} disabled={step === 0}>
               Etapa anterior
             </Button>
             {step < STEPS.length - 1 ? (
-              <Button onClick={() => setStep((s) => Math.min(STEPS.length - 1, s + 1))}>Próxima etapa</Button>
+              <Button onClick={() => go(step+1)}>Próxima etapa</Button>
             ) : (
               <Button asChild>
                 <Link to="/servidor">
@@ -261,3 +259,4 @@ function Jogar() {
     </>
   );
 }
+
