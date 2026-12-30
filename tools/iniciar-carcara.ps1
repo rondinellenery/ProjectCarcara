@@ -1,3 +1,5 @@
+param([switch]$Preparar, [switch]$Automatico, [string]$NodePath)
+$log = Join-Path $env:LOCALAPPDATA 'Carcara-Coletor\estado.txt'
 # Carcara - inicia somente o coletor de homologacao.
 # O token e armazenado via DPAPI no perfil Windows, fora do GitHub.
 $ErrorActionPreference = 'Stop'
@@ -41,6 +43,16 @@ try {
 
     $project = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
     Set-Location -LiteralPath $project
+    if ($Automatico) {
+        if (-not (Test-Path -LiteralPath $NodePath -PathType Leaf)) { throw 'Node ausente. Reinstale a tarefa.' }
+        $secure = ConvertTo-SecureString -String (Get-Content -LiteralPath $tokenPath -Raw).Trim()
+        $env:CARCARA_PUBLIC_ORIGIN = $origin
+        $env:CARCARA_COLLECTOR_TOKEN = Read-Token $secure
+        $secure.Dispose()
+        if (-not (Test-TokenFormat $env:CARCARA_COLLECTOR_TOKEN)) { throw 'Token invalido. Reconfigure o coletor.' }
+        & $NodePath 'tools\collector-cloud.mjs' '--automatico'
+        throw 'Processo do coletor encerrado. O Windows tentara reiniciar.'
+    }
     $git = (Get-Command git.exe -ErrorAction Stop).Source
     $node = (Get-Command node.exe -ErrorAction Stop).Source
 
@@ -49,9 +61,13 @@ try {
         throw 'Este inicializador precisa estar no clone da branch homologacao. Nenhuma branch sera trocada automaticamente.'
     }
 
+    if (-not $Preparar) {
     Write-Host '=== Atualizando homologacao ===' -ForegroundColor Cyan
     & $git pull --ff-only origin homologacao
     if ($LASTEXITCODE -ne 0) { throw 'Falha ao atualizar o GitHub. Resolva o erro acima antes de iniciar.' }
+    }
+    & $node -e "require('node:sqlite')"
+    if ($LASTEXITCODE -ne 0) { throw 'Node sem SQLite. Confira a instalacao do Node.' }
     if (-not (Test-Path -LiteralPath 'tools\collector-cloud.mjs')) { throw 'Coletor nao encontrado no projeto.' }
 
     $secure = $null
@@ -87,6 +103,7 @@ try {
     $secure | ConvertFrom-SecureString | Set-Content -LiteralPath $tokenPath -Encoding ASCII
     Write-Host 'Token confirmado e salvo com criptografia do Windows.' -ForegroundColor Green
 
+    if ($Preparar) { $secure.Dispose(); exit 0 }
     $env:CARCARA_PUBLIC_ORIGIN = $origin
     $env:CARCARA_COLLECTOR_TOKEN = $value
     $value = $null
@@ -96,6 +113,9 @@ try {
     & $node 'tools\collector-cloud.mjs'
     exit $LASTEXITCODE
 } catch {
+    if ($Automatico) {
+        ('{0} | Falha ao iniciar o coletor. Verifique Node, token e outras instancias.' -f (Get-Date)) | Set-Content -LiteralPath $log -Encoding UTF8
+    }
     Write-Host $_.Exception.Message -ForegroundColor Red
     exit 1
 } finally {
