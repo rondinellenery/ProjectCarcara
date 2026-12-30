@@ -20,14 +20,13 @@ import {
   ArrowLeft,
   ChevronRight,
   BicepsFlexed,
-  Footprints,
-  Hammer,
   Apple,
   Radio,
 } from "lucide-react";
 type Stats = Record<string, number>;
 export type Life = {
   id?: string;
+  learning?: { reading?:string[]; videos?:string[]; recipes?:string[]; known?:number };
   archived?: boolean;
   firstSeen?: number;
   lastSeen?: number;
@@ -140,41 +139,9 @@ export const skills = [
   ],
   ["Sobrevivência", "Pesca", "Armadilhas", "Coleta", "Rastreamento"],
 ];
-export const tasks = [
-  [
-    "Obras e oficina",
-    "Objetos fabricados",
-    "Construções",
-    "Paredes",
-    "Barricadas",
-    "Desmontagens",
-    "Árvores derrubadas",
-    "Reparos",
-    "Geradores conectados",
-    "Geradores reparados",
-    "Veículos reparados",
-  ],
-  [
-    "Comida e campo",
-    "Refeições preparadas",
-    "Plantações",
-    "Colheitas",
-    "Peixes pescados",
-    "Animais capturados",
-    "Animais abatidos",
-    "Armadilhas instaladas",
-  ],
-  [
-    "Conhecimento e ajuda",
-    "Livros lidos",
-    "Receitas aprendidas",
-    "Medicamentos usados",
-    "Ferimentos tratados em outros jogadores",
-  ],
-];
 const number = (v?: number) => typeof v === "number" && Number.isFinite(v);
 const fmt = (v?: number) =>
-  number(v) ? v!.toLocaleString("pt-BR", { maximumFractionDigits: 3 }) : "0*";
+  number(v) ? v!.toLocaleString("pt-BR", { maximumFractionDigits: 3 }) : "Sem leitura";
 const nutritionInfo:Record<string,string>={
  saved:"Leitura experimental do salvamento 253.",
  live:"Dados recebidos durante a partida.",
@@ -206,7 +173,7 @@ const tabs = [
   "Carreira",
   "Ranking",
 ];
-const privateTabs = [1, 2, 7];
+const privateTabs = [1, 2, 5, 7];
 function Panel({
   title,
   icon: Icon,
@@ -229,7 +196,7 @@ function Panel({
 function Lines({ items }: { items: Record<string, React.ReactNode> }) {
   return (
     <>
-      {Object.entries(items).map(([k, v]) => (
+      {Object.entries(items).filter(([,v]) => v !== "Sem data").map(([k, v]) => (
         <div key={k} className="cr-line">
           <span>{k}</span>
           <b>{v ?? "Sem registro"}</b>
@@ -275,11 +242,6 @@ function Bars({
       )}
     </>
   );
-}
-function counts(a: string[]) {
-  const map = new Map<string, number>();
-  for (const k of a) map.set(k, (map.get(k) || 0) + 1);
-  return Object.fromEntries(map);
 }
 export function Career({
   data,
@@ -374,7 +336,6 @@ export function Career({
     ) : (
       <i className="cr-face blank">{l.character?.[0] || "?"}</i>
     );
-
   return (
     <div className="cr" id="cr">
       <div className="cr-top">
@@ -482,21 +443,6 @@ export function Career({
             ),
         )}
       </nav>
-      {!demo && (
-        <p className="cr-hint">
-          A média de zumbis abatidos usa 24 horas do mundo do jogo. Se o personagem viveu menos de um dia, o valor é uma projeção. O total real aparece em “Zumbis abatidos”.{" "}
-          0* indica dado não medido. Tempo no jogo vem do personagem; tempo real soma somente conexões observadas desde a coleta, sem estimar períodos ausentes.{" "}
-          {own ? "Totais parciais consideram só as leituras disponíveis. " : ""}
-          {native
-            ? "Leitura experimental do salvamento 253. "
-            : ""}
-          {p?.sampled
-            ? "Última amostra em " + date(p.sampled)
-            : native
-              ? ""
-              : "Sem amostra avançada."}
-        </p>
-      )}
       {chosen === 3 && (
         <p className="cr-hint">
           {native
@@ -512,17 +458,11 @@ export function Career({
               <Lines
                 items={{
                   Personagem: p.character,
-                  Criação: p.created?date(p.created):"Sem evento confirmado",
-                  ...(!p.created&&p.zeroAt?{"Entrada registrada com 0 h de jogo":date(p.zeroAt)}:{}),
                   "Tempo de vida no mundo": dur(p.hours),
-                  "Fonte dos abates":p.killSource==="death"?"Registro da morte":p.killSource==="log"?"Registro do servidor":p.killSource==="live"?"Leitura do jogo":number(p.kills)?"Último salvamento":"Sem leitura",
-                  "Fonte do tempo no jogo": p.worldTimeSource==="death"?"Registro da morte":p.worldTimeSource==="log"?"Registro do servidor":p.worldTimeSource==="live"?"Leitura do jogo":p.worldTimeSource==="save"?"Último salvamento":"Sem fonte confirmada",
                   ...(own
                     ? {
                         "Primeira conexão registrada": date(p.seenFirst),
-                        "Primeiro registro da ficha": date(p.firstRead ?? p.firstSeen),
                         "Última conexão registrada": date(p.seenLast),
-                        "Última leitura da ficha": date(p.lastRead ?? p.lastSeen),
                         "Tempo real conectado (medido)": durationSeconds(p.observed),
                         "Sessões observadas": fmt(p.segments),
                       }
@@ -607,26 +547,6 @@ export function Career({
                 <p>{p.injuries ? "Nenhuma lesão registrada." : "Tipo de lesão indisponível."}</p>
               )}
             </Panel>
-            <Panel icon={Activity} title="Condições da última leitura">
-              {p.status && Object.keys(p.status).length ? (
-                <>
-                  <p>
-                    Quanto maior a barra de fome, sede, cansaço, estresse, dor ou pânico, mais
-                    intensa a condição. Resistência indica a reserva disponível.
-                  </p>
-                  <Bars items={p.status} max={100} unit="%" />
-                  <p>
-                    {p.sampled ? date(p.sampled) : "Leitura disponível"} · Uma amostra anterior pode
-                    não refletir o instante da morte.
-                  </p>
-                </>
-              ) : (
-                <p>
-                  Sem leitura de fome, sede, cansaço, estresse, dor e pânico. O salvamento não
-                  permite confirmar que estavam em zero.
-                </p>
-              )}
-            </Panel>
           </>
         )}
         {p && chosen === 2 && (
@@ -642,11 +562,6 @@ export function Career({
               </p>
               <Lines
                 items={{
-                  "Peso (kg)": "Sem leitura",
-                  "Calorias (kcal)": "Sem leitura",
-                  "Proteínas (g)": "Sem leitura",
-                  "Carboidratos (g)": "Sem leitura",
-                  "Gorduras (g)": "Sem leitura",
                   ...Object.fromEntries(
                     Object.entries(p.nutrition || {}).map(([k, v]) => [
                       k==="Calorias"?"Calorias (kcal)":k,
@@ -655,42 +570,6 @@ export function Career({
                   ),
                 }}
               />
-            </Panel>
-            <Panel icon={Activity} title="Peso e alimentação">
-              {p.weights && p.weights.length > 1 && (
-                <>
-                  <p>
-                    {p.weights.map(w=>quantity(w,"kg")).join(" → ")} ·{" "}
-                    {p.weights.at(-1)! > p.weights.at(-2)!
-                      ? "Ganhando"
-                      : p.weights.at(-1) === p.weights.at(-2)
-                        ? "Estável"
-                        : "Perdendo"}
-                  </p>
-                  <svg viewBox="0 0 320 65" width="100%">
-                    <polyline
-                      fill="none"
-                      stroke="#b4d77c"
-                      strokeWidth="2"
-                      points={p.weights
-                        .map((w, i) =>
-                          [
-                            5 + (310 * i) / (p.weights!.length - 1),
-                            58 -
-                              (50 * (w - Math.min(...p.weights!))) /
-                                (Math.max(...p.weights!) - Math.min(...p.weights!) || 1),
-                          ].join(","),
-                        )
-                        .join(" ")}
-                    />
-                  </svg>
-                </>
-              )}
-              {p.foods?.map((f, i) => (
-                <div key={i} className="cr-line">
-                  {f}
-                </div>
-              )) || <p>Sem histórico de consumo.</p>}
             </Panel>
           </>
         )}
@@ -745,81 +624,25 @@ export function Career({
             </Panel>
           </>
         )}
-        {p && chosen === 5 && (
+        {p && own && chosen === 5 && (
           <>
-            {own && (
-              <Panel icon={BookOpen} title="Ações registradas pela conta">
-                <p>
-                  Todos os personagens da sua Steam no mundo principal. Cada linha reconhecida conta
-                  uma ação registrada. Ela pode representar uma tentativa, sem comprovar o resultado
-                  ou a quantidade de itens.
-                </p>
-                {data.accountActions?.end ? (
-                  <>
-                    <Bars items={data.accountActions.counts} sort />
-                    <p>Última ação · {date(data.accountActions.end)}</p>
-                  </>
-                ) : (
-                  <p>
-                    Nenhuma ação associada à conta nos arquivos lidos. No gerenciador, abra Coleta
-                    de atividades e clique em Conferir logs.
-                  </p>
-                )}
-                <p>
-                  {data.accountActions?.partial ? "Leitura parcial · " : ""}Janela de até 8 MiB dos
-                  arquivos recentes, com limite de 30 mil registros reconhecidos. Pode mudar quando
-                  os arquivos giram.
-                </p>
-              </Panel>
-            )}
-            {own && data.extension?.length ? (
-              <Panel icon={BookOpen} title="Log Extender · últimas leituras da conta">
-                <p>
-                  Eventos da conta, sem atribuição automática à vida selecionada. Infecção indica
-                  uma condição registrada. A causa de morte exige confirmação separada.
-                </p>
-                {data.extension.map((r, i) => (
-                  <div key={i}>
-                    <strong>
-                      {r.kind} · {date(r.at)}
-                    </strong>
-                    <Lines
-                      items={{
-                        Saúde: fmt(r.health) + "%",
-                        Infecção: r.infected ? "Sim" : "Não",
-                        Sobrevivência: dur(r.hours),
-                        Zumbis: fmt(r.kills),
-                      }}
-                    />
-                  </div>
-                ))}
-              </Panel>
-            ) : null}
-            <Panel icon={Activity} title="XP ganho desde o início da coleta">
-              <p>
-                O histórico acompanha ganhos de XP e deslocamentos desde a primeira leitura. Ações
-                exatas exigem registro próprio. Um ganho em carpintaria não confirma que uma parede
-                foi construída.
-              </p>
-              {own && <Bars items={p.gains} sort unit=" XP" />}
-            </Panel>
-            {tasks.map((g) => (
-              <Panel key={g[0]} icon={Hammer} title={g[0]!}>
-                <Lines items={groupToText(g, p.activities)} />
-              </Panel>
-            ))}
-            {own && (
-              <Panel icon={BookOpen} title="Últimos acontecimentos">
-                {!p.events?.length && !p.trailEvents?.length && (
-                  <p>0 eventos registrados. Aguardando mudanças do salvamento.</p>
-                )}
-                {[...(p.trailEvents || []), ...(p.events || [])].map((t, i) => (
-                  <div key={i} className="cr-line">
-                    {t}
-                  </div>
-                ))}
-              </Panel>
-            )}
+            {([["reading","Livros e revistas"],["videos","Fitas VHS · trechos reconhecidos"],["recipes","Receitas conhecidas"]] as const).map(([key,title])=>{
+              const entries=p.learning?.[key];
+              if (!entries?.length && !(key==="recipes" && p.learning?.known)) return null;
+              return <Panel key={key} icon={BookOpen} title={title}>
+                {key==="recipes" && !!p.learning?.known && <p>{fmt(p.learning.known)} conhecidas, incluindo as iniciais.</p>}
+                <ul className="cr-learning">{entries?.map(t=><li key={t}>{t}</li>)}</ul>
+              </Panel>;
+            })}
+            {!!Object.keys(p.gains||{}).length && <Panel icon={Activity} title="Progresso observado nesta vida">
+              <Bars items={p.gains} sort unit=" XP" />
+            </Panel>}
+            {!p.learning?.reading?.length && !p.learning?.videos?.length &&
+             !p.learning?.recipes?.length && !p.learning?.known && !Object.keys(p.gains||{}).length &&
+             <Panel icon={BookOpen} title="Aprendizado">
+               <p>{p.learning ? "Ainda não há leituras, fitas ou ganhos de XP identificados nesta vida." : "O servidor ainda não enviou o histórico de leitura e de fitas desta vida."}</p>
+               <button onClick={()=>go(3)}>Ver habilidades atuais <ChevronRight /></button>
+             </Panel>}
           </>
         )}
         {p && chosen === 6 && (
@@ -840,42 +663,14 @@ export function Career({
                 </p>
               )}
             </Panel>
-            {own && (
-              <Panel icon={Footprints} title="Deslocamento registrado">
-                <p>
-                  Somamos a distância em linha reta entre posições gravadas. Não dá para separar
-                  caminhada e veículo nem recuperar caminhos anteriores à coleta.
-                </p>
-                <Lines
-                  items={{
-                    "Quilômetros estimados":
-                      number(p.distance) ? quantity(p.distance,"km") : "Sem trajeto medido",
-                    "Trechos registrados": fmt(p.trips),
-                    "Primeira leitura do portal": date(p.firstRead ?? p.firstSeen),
-                    "Última leitura do portal": date(p.lastRead ?? p.lastSeen),
-                  }}
-                />
-                <p>
-                  Um trecho novo começa quando há movimento após cinco minutos de pausa. Intervalos
-                  sem leitura e grandes saltos são descartados.
-                </p>
-              </Panel>
-            )}
           </>
         )}
         {chosen === 7 && (
           <>
             <Panel icon={Clock3} title="Vidas registradas">
-              <p>
-                As entradas vêm dos registros de conexão preservados. As leituras do portal só
-                indicam quando o site consultou o salvamento.
-              </p>
               <Lines
                 items={{
                   "Personagens conhecidos": list.length,
-                  "Último acesso da conta no banco": date(data.lastLogin),
-                  "Primeira entrada nos logs da conta": date(data.access?.first),
-                  "Última entrada nos logs da conta": date(data.access?.last),
                   Vivos: alive.length,
                   "Primeira presença observada": date(
                     list
@@ -891,19 +686,6 @@ export function Career({
                       .at(-1),
                   ),
                   "Mortes registradas": dead.length,
-                  "Primeiro registro no portal": date(
-                    list
-                      .map((l) => l.firstRead)
-                      .filter(Boolean)
-                      .sort()[0],
-                  ),
-                  "Última leitura no portal": date(
-                    list
-                      .map((l) => l.lastRead)
-                      .filter(Boolean)
-                      .sort()
-                      .at(-1),
-                  ),
                   "Tempo real conectado (medido)": durationSeconds(real),
                   "Tempo total no mundo": dur(hours),
                   "Sessões observadas": fmt(total("segments")),
@@ -913,28 +695,14 @@ export function Career({
                       ? dailyZombieAverage(kills,hours)
                       : "Sem leitura",
                   "Sobrevivência média":
-                    hours != null ? dur(hours / list.filter((l) => number(l.hours)).length) : "0*",
+                    hours != null ? dur(hours / list.filter((l) => number(l.hours)).length) : "Sem leitura",
                   "Maior sobrevivência": best("hours")
                     ? best("hours")?.character + " · " + dur(best("hours")?.hours)
                     : "Sem registro",
                   "Recorde de abates": best("kills")
                     ? best("kills")?.character + " · " + fmt(best("kills")?.kills)
-                    : "0*",
+                    : "Sem leitura",
                 }}
-              />
-            </Panel>
-            <Panel icon={Skull} title="Mortes por causa">
-              {dead.some((l) => l.cause) ? (
-                <Bars items={counts(dead.flatMap((l) => (l.cause ? [l.cause] : [])))} sort />
-              ) : (
-                <p>Nenhuma causa confirmada.</p>
-              )}
-              <h3>Agressões fatais registradas</h3>
-              <Bars
-                items={counts(
-                  dead.filter((l) => l.cause === "Jogador" && l.killer).map((l) => l.killer!),
-                )}
-                sort
               />
             </Panel>
             <Panel icon={BookOpen} title="Memorial">
@@ -984,7 +752,7 @@ export function Career({
                   : metric === "hours"
                     ? "Dias e horas vividos no relógio do jogo. Tempo de conexão não entra na soma."
                     : "Total de zumbis eliminados pelo personagem nessa vida. Exige o contador do jogo."}{" "}
-                Pode incluir leituras experimentais do salvamento 253. Maior valor primeiro. Empates
+                Maior valor primeiro. Empates
                 dividem a posição. Inclui vivos e mortos.
               </p>
               {ranking.length ? (
@@ -1034,7 +802,4 @@ export function Career({
       </div>
     </div>
   );
-}
-function groupToText(g: string[], s?: Stats) {
-  return Object.fromEntries(g.slice(1).map((k) => [k, fmt(s?.[k])]));
 }
