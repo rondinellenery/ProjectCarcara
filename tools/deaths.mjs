@@ -95,7 +95,7 @@ export function readEvents(root, now = Date.now()) {
       if (size > budget) continue;
       budget -= size;
       for (const line of readFileSync(f, "utf8").split(/\r?\n/)) {
-        const e = f === files[0] ? eventLine(line) : parseDeath(line);
+        const e = f === files[0] ? eventLine(line) : parseDeath(line); if(e && f === files[0]) e.estimated=true;
         if (e && e.at <= now + 5000) events.push(e);
       }
     } catch {}
