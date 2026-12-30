@@ -27,6 +27,46 @@ export function run(
 ) {
   const uid = u.id,
     now = new Date().toISOString();
+  if(["accounts","manage_account"].includes(rpc)){
+    check(u.owner);
+    const protectedId=id=>["owner","google-owner"].some(k=>get("system",k)?.id===id);
+    if(rpc==="accounts"){
+      const active=new Set(db.prepare("SELECT DISTINCT uid FROM sessions WHERE expires>?").all(Date.now()).map(x=>x.uid));
+      const roles=all("user_roles");
+      const links=new Map();
+      if(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='bridge_links'").get())
+        for(const r of db.prepare("SELECT uid,sid FROM bridge_links").all())links.set(r.uid,r.sid);
+      return {data:db.prepare("SELECT id,email FROM users").all().map(({id,email})=>{
+        const a=get("access",id)||{},sid=links.get(id);
+        return {id,email,...get("profiles",id),card:get("carcara_cards",id),owner:protectedId(id),
+          roles:roles.filter(r=>r.user_id===id).map(r=>r.role),active:active.has(id),blocked:!!a.blocked,
+          seen:a.seen||0,logins:a.logins||[],steam:sid?.slice(-4),
+          players:sid?db.prepare("SELECT body FROM bridge_lives WHERE sid=? AND id NOT IN (SELECT id FROM bridge_hidden) ORDER BY lastSeen DESC").all(sid).map(row=>{
+            const x=JSON.parse(row.body);return {name:x.character,user:x.username,dead:x.dead};
+          }):[]};
+      }).sort((a,b)=>b.seen-a.seen)};
+    }
+    const id=text(v.id,90),profile=get("profiles",id);
+    check(profile && (!protectedId(id)||id===uid));
+    if(v.op==="edit"){
+      const nickname=text(v.nickname,40),character_name=text(v.character_name||"",60);
+      check(nickname.length>=2);
+      const card=get("carcara_cards",id);
+      if(card){
+        const nick=text(v.nick,60);
+        check(nick.length>=2&&!all("carcara_cards").some(c=>c.id!==id&&c.nick.toLowerCase()===nick.toLowerCase()));
+        put("carcara_cards",id,{id,nick,skill:text(v.skill||"",180),stage:text(v.stage||"",100)});
+      }
+      put("profiles",id,{...profile,nickname,character_name:character_name||null});
+    }else{
+      check(!protectedId(id)&&id!==uid&&["block","restore","logout"].includes(v.op));
+      if(v.op!=="logout")put("access",id,{...get("access",id),blocked:v.op==="block"});
+      if(v.op!=="restore")db.prepare("DELETE FROM sessions WHERE uid=?").run(id);
+    }
+    const key=randomUUID();
+    put("audit_logs",key,{id:key,actor_id:uid,action:v.op,entity:"Conta "+id,created_at:now});
+    return {data:true};
+  }
   if (rpc === "is_admin") return { data: u.admin };
   if (rpc === "has_role") return { data: u.roles.includes(v._role) };
   if (rpc === "publish_content") {
@@ -160,6 +200,13 @@ export function run(
           if (!row.public_join_password) row.public_join_password = null;
         }
       } else {
+        if(t==="news"){
+          check(!row.image_path||db.prepare("SELECT 1 FROM pictures WHERE name=?").get(row.image_path));
+          if(row.image_alt)text(row.image_alt,300);
+          if(row.category==="Eventos"&&row.event_at)check(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(row.event_at)&&Number.isFinite(Date.parse(row.event_at+"-03:00")));
+          else row.event_at=null;
+          check(typeof row.published==="boolean"&&typeof row.pinned==="boolean"&&text(row.title,140)&&text(row.body,20000));
+        }
         text(row.title, 250);
         if (t !== "maintenances") text(row.body, 30000);
       }
@@ -178,7 +225,7 @@ export function dataApi(server) {
         url = new URL(req.url, origin);
       if (req.method === "GET" && url.pathname === "/imagem") {
         const name = url.searchParams.get("nome");
-        check(u?.admin || all("portal_content").some((r) => r.image_path === name));
+        check(u?.admin || all("portal_content").some((r) => r.image_path === name) || all("news").some(r=>r.published===true&&r.image_path===name));
         const pic = db.prepare("SELECT * FROM pictures WHERE name=?").get(name);
         check(pic);
         res.writeHead(200, {
@@ -218,3 +265,4 @@ export function dataApi(server) {
     }
   });
 }
+
