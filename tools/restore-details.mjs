@@ -1,4 +1,4 @@
-import {extra,causeLabels} from "./character-fields.mjs";
+import {combineLearning,extra,causeLabels} from "./character-fields.mjs";
 import {db} from "./accounts.mjs";
 export function restoreDetails(sid,events,now,evidence){
  if(!Array.isArray(events)||events.length>150)return;
@@ -11,7 +11,8 @@ export function restoreDetails(sid,events,now,evidence){
    const p=r.p;
    if(e.character&&p.character!==e.character)return false;
    if(e.type==="cause")return p.dead&&!p.deathConflict&&Math.abs((p.deathEvent??p.diedAt)-e.at)<=(p.deathEvent?5000:60000)&&e.at>=r.firstSeen-1000;
-   if(e.type==="sample")return e.at>=r.firstSeen-30000&&e.at<=(p.deathEvent??p.diedAt??r.lastSeen)+1000;
+   if(e.type==="learning"&&!e.character)return false;
+   if(e.type==="sample"||e.type==="learning")return e.at>=r.firstSeen-30000&&e.at<=(p.deathEvent??p.diedAt??r.lastSeen)+1000;
    if(e.type==="zero"||e.type==="birth")return (e.type==="zero"||!!e.character)&&e.at>=r.firstSeen-120000&&e.at<=r.firstSeen+15000;
    return false;
   });
@@ -19,7 +20,13 @@ export function restoreDetails(sid,events,now,evidence){
   const r=matches[0],p=r.p;
   if(group.some(q=>q!==r&&e.at>=q.firstSeen-1000&&e.at<=(q.p.deathEvent??q.p.diedAt??q.lastSeen)+1000))continue;
   const proof=evidence.get(r.id)||{};
-  if(e.type==="sample"){
+  if(e.type==="learning"){
+   const data=combineLearning(e.learning);
+   if(!data||e.at<=(p.learningAt||0))continue;
+   p.learning=combineLearning(p.learning,data);
+   p.learningAt=e.at;
+   proof.learning={value:data,at:e.at};
+  }else if(e.type==="sample"){
    if(e.at<(p.sampleTime||0))continue;
    const fields=extra(e);if(!Object.keys(fields).length)continue;
    if(fields.profession){p.profession=fields.profession;proof.profession={value:p.profession,at:e.at};}
