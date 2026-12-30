@@ -1,7 +1,7 @@
 import { randomBytes, timingSafeEqual, createHash } from "node:crypto";
 import { db, cloud, who } from "./accounts.mjs";
 import { basic, privateDetail, buildCareer } from "./cloud-career.mjs";
-import { archive, ensureArchive, recordLives, clearArchive, sharing, saveSharing, visitFriend } from "./life-archive.mjs";
+import { archive, ensureArchive, recordLives, clearArchive, sharing, saveSharing, visitFriend, stopTime, setHidden } from "./life-archive.mjs";
 const endpoint = "https://steamcommunity.com/openid/login";
 const ns = "http://specs.openid.net/auth/2.0";
 const maxAge = 50000;
@@ -55,11 +55,15 @@ function sheet(uid) {
   const r=db.prepare("SELECT body,received FROM bridge_sheet WHERE sid=?").get(link.sid);
   const fresh=r&&Date.now()-r.received<120000;
   const records=fresh?JSON.parse(r.body):null;
-  const lives=archive(link.sid);
-  const players=lives.length?lives.map(p=>({username:p.username,character:p.character,dead:p.dead,id:p.id,firstSeen:p.firstSeen,lastSeen:p.lastSeen,archived:p.archived})):records?.map(basic)??null;
+  const allLives=archive(link.sid,true);
+  const lives=allLives.filter(p=>!p.hidden);
+  const hiddenPlayers=allLives.filter(p=>p.hidden).map(p=>({id:p.id,username:p.username,character:p.character,dead:p.dead,archived:p.archived}));
+  const players=allLives.length?lives.map(p=>({username:p.username,character:p.character,dead:p.dead,id:p.id,firstSeen:p.firstSeen,lastSeen:p.lastSeen,archived:p.archived})):records?.map(basic)??null;
   const career=buildCareer(lives);
-  const history=db.prepare("SELECT body,at FROM bridge_history WHERE sid=? ORDER BY id DESC LIMIT 30").all(link.sid).map(r=>({at:r.at,players:JSON.parse(r.body)}));
-  return {journal,ending:link.sid.slice(-4),created:link.created,players,history,career,sharing:sharing(uid),diagnostic:[
+  const visibleNames=new Set(lives.map(p=>JSON.stringify([p.username,p.character])));
+  const hiddenNames=new Set(hiddenPlayers.map(p=>JSON.stringify([p.username,p.character])));
+  const history=db.prepare("SELECT body,at FROM bridge_history WHERE sid=? ORDER BY id DESC LIMIT 30").all(link.sid).map(r=>({at:r.at,players:JSON.parse(r.body).filter(p=>{const k=JSON.stringify([p.username,p.character]);return !hiddenNames.has(k)||visibleNames.has(k);})}));
+  return {journal,ending:link.sid.slice(-4),created:link.created,players,history,career,hiddenPlayers,sharing:sharing(uid),diagnostic:[
     status?"Servidor conectado ao coletor.":"Aguardando leitura recente do coletor.",
     players===null?"Aguardando leitura do salvamento para esta Steam.":players.length+" personagem(ns) preservado(s) no histórico desta Steam.",
     career ? career.lives.filter(p=>p.native253).length+" personagem(ns) com leitura experimental de XP e níveis do salvamento 253. Outros dados dependem da leitura disponível." : "Aguardando leitura detalhada compatível do salvamento. Ficha básica disponível.",
@@ -125,14 +129,15 @@ export async function handleBridge(req,send=fetch) {
         for(const {sid,players,verifiedAliases} of payload.sheets){
           if(!db.prepare("SELECT 1 FROM bridge_links WHERE sid=?").get(sid))continue;
           ensureArchive(sid);
-          const p=players===null?null:players.map(x=>({...basic(x),detail:privateDetail(x.detail)}));
+          const p=players===null?null:players.map(x=>({...basic(x),detail:privateDetail(x.detail),...(Number.isFinite(x.gameHours)&&x.gameHours>=0&&x.gameHours<=1e6&&["live","save"].includes(x.worldTimeSource)?{gameHours:x.gameHours,worldTimeSource:x.worldTimeSource}:{})}));
           const raw=JSON.stringify(p);
           db.prepare("INSERT OR REPLACE INTO bridge_sheet VALUES(?,?,?)").run(sid,raw,now);
           if(verifiedAliases)db.prepare("INSERT OR REPLACE INTO bridge_aliases VALUES(?,?,?)").run(sid,JSON.stringify([...new Set(verifiedAliases)]),now);
           // Uma falha temporária ou coletor antigo não apaga o último vínculo comprovado.
           if(verifiedAliases)for(const name of verifiedAliases)addName.run(name);
-          if(p===null)continue;
-          recordLives(sid,p,now);
+          if(p===null){stopTime(sid);continue;}
+          const presence=normalized?.names&&Number.isFinite(payload.reading?.at)&&verifiedAliases?{names:normalized.names,aliases:verifiedAliases,stamp:payload.reading.at,at:normalized.at}:null;
+          recordLives(sid,p,now,presence);
           const historyRaw=JSON.stringify(p.map(basic));
           const last=db.prepare("SELECT body FROM bridge_history WHERE sid=? ORDER BY id DESC LIMIT 1").get(sid);
           if(last?.body!==historyRaw){
@@ -163,6 +168,7 @@ export async function handleBridge(req,send=fetch) {
     if(req.method!=="POST"||req.headers.get("origin")!==cloud||req.headers.get("x-conta")!==user.id||!req.headers.get("content-type")?.startsWith("application/json"))return json({},403);
     const {action,note,id,actor,target,config}=await body(req,65536);
     if(action==="visit"){const result=visitFriend(user.id,target);return result?json({sharedProfile:result}):json({error:"Ficha disponível apenas a amigos aceitos."},403);}
+    if(action==="hideLife"||action==="restoreLife"){if(!setHidden(user.id,target,action==="hideLife"))return json({error:"Personagem indisponível."},404);return json(sheet(user.id));}
     if(action==="sharing"){if(!saveSharing(user.id,config))return json({error:"Configuração de compartilhamento inválida."},400);return json(sheet(user.id));}
     if(action==="link"){
       if(db.prepare("SELECT 1 FROM bridge_links WHERE uid=?").get(user.id))return json({},409);
