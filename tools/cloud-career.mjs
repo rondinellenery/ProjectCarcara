@@ -41,6 +41,7 @@ function liveHours(path){
     const out=[];let current;
     for(const line of lines){const [k,v,n]=line.split("\t");
       if(k==="P"){current={username:v,character:n};out.push(current);}
+      if(k==="kills"&&current&&v?.trim()&&Number.isSafeInteger(+v)&&+v>=0&&+v<=1e7)current.kills=+v;
       if(k==="hours"&&current&&v?.trim()&&Number.isFinite(Number(v))&&Number(v)>=0&&Number(v)<=1e6)current.hours=Number(v);
     }
     return out;
@@ -75,9 +76,10 @@ export function readPlayers(save,ids,liveFile) {
       for(const p of players){
         const h=p.detail?.facts?.hours;
         if(Number.isFinite(h)){p.gameHours=h;p.worldTimeSource="save";}
-        const matches=live.filter(x=>x.username===p.username&&x.character===p.character&&Number.isFinite(x.hours));
+        const matches=live.filter(x=>x.username===p.username&&x.character===p.character&&(Number.isFinite(x.hours)||Number.isFinite(x.kills)));
         if(p.dead===false&&verifiedAliases.includes(p.username)&&players.filter(x=>x.username===p.username&&x.dead===false).length===1&&matches.length===1){
-          p.gameHours=matches[0].hours;p.worldTimeSource="live";
+          if(Number.isFinite(matches[0].hours)){p.gameHours=matches[0].hours;p.worldTimeSource="live";}
+          if(Number.isFinite(matches[0].kills))p.gameKills=matches[0].kills;
         }
       }
       return {sid,players,verifiedAliases};
@@ -101,6 +103,6 @@ export function buildCareer(players) {
   if(!players?.length)return undefined;
   return {privateOnly:true,shared:false,visitors:[],lives:players.map(p=>{
     const d=privateDetail(p.detail);
-    return {...basic(p),...(p.id?{id:p.id,firstSeen:p.firstSeen,lastSeen:p.lastSeen,archived:p.archived}:{}),...(d?{...d.facts,experimental:true,native253:{xp:d.xp,levels:d.levels}}:{}),...(Number.isFinite(p.gameHours)?{hours:p.gameHours,worldTimeSource:p.worldTimeSource}:{}),...Object.fromEntries(["observed","segments","seenFirst","seenLast"].filter(k=>p[k]!==undefined).map(k=>[k,p[k]]))};
+    return {...basic(p),...(p.id?{id:p.id,firstSeen:p.firstSeen,lastSeen:p.lastSeen,archived:p.archived}:{}),...(d?{...d.facts,experimental:true,native253:{xp:d.xp,levels:d.levels}}:{}),...(Number.isFinite(p.gameKills)?{kills:p.gameKills,killSource:p.killSource}:{}),...(Number.isFinite(p.gameHours)?{hours:p.gameHours,worldTimeSource:p.worldTimeSource}:{}),...Object.fromEntries(["observed","segments","seenFirst","seenLast"].filter(k=>p[k]!==undefined).map(k=>[k,p[k]]))};
   })};
 }
