@@ -31,11 +31,9 @@ export function DashboardTab() {
     ? [
         ["Usuários cadastrados", String(s.users)],
         ["Novos cadastros (7 dias)", String(s.recent)],
-        ["Notícias publicadas", String(s.published)],
-        ["Rascunhos de notícia", String(s.drafts)],
+        ["Publicações no ar", String(s.published)],
+        ["Rascunhos", String(s.drafts)],
         ["Manutenções agendadas", String(s.scheduled)],
-        ["Jogadores online", "—", "Aguardando a Fase 2"],
-        ["Saúde da integração", "Pendente", "Ponte de leitura não instalada"],
       ]
     : [];
   return (
@@ -94,3 +92,4 @@ export function AuditTab() {
     </ListState>
   );
 }
+
