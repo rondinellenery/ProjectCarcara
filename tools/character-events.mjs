@@ -7,7 +7,7 @@ import {extra,occupation,nutritionKeys} from "./character-fields.mjs";
 let cached;
 export function details(root,now=Date.now()){
  if(cached?.root===root&&now-cached.now<30000)return cached;
- const bySteam=new Map(),counts={birth:0,zero:0,cause:0,sample:0};
+ const bySteam=new Map(),counts={learning:0,birth:0,zero:0,cause:0,sample:0};
  function add(sid,x){
   if(!/^7656\d{13}$/.test(sid)||!x.username||x.at>now+5000||!Number.isSafeInteger(x.at))return;
   const list=bySteam.get(sid)||[];list.push(x);bySteam.set(sid,list);counts[x.type]++;
@@ -25,6 +25,17 @@ export function details(root,now=Date.now()){
    for(const line of lines){
     if(file===lua){
      const [tag,t,sid,username,character,job,...numbers]=line.split("\t");
+     if(tag==="L1"&&character&&/^\d{13}$/.test(t)){
+      const learning={reading:[],videos:[],recipes:[]};
+      if(/^\d+$/.test(job))learning.known=Number(job);
+      for(const entry of numbers){
+       const key={B:"reading",V:"videos",R:"recipes"}[entry[0]];
+       if(key)learning[key].push(entry.slice(1));
+      }
+      const data=extra({learning});
+      if(data.learning)add(sid,{type:"learning",username,character,at:+t,...data});
+      continue;
+     }
      if((tag!=="S2"&&tag!=="C1")||!character||numbers.length!==5||!/^\d{13}$/.test(t))continue;
      if(tag==="C1")add(sid,{type:"birth",username,character,at:+t});
      const nutrition={};Object.values(nutritionKeys).forEach((k,i)=>{if(numbers[i].trim())nutrition[k]=Number(numbers[i])});
@@ -52,6 +63,11 @@ export function details(root,now=Date.now()){
   list.sort((a,b)=>b.at-a.at);
   const seen=new Set();
   bySteam.set(id,list.filter(x=>{
+   if(x.type==="learning"){
+    const id=JSON.stringify(["learning",x.username,x.character]);
+    if(seen.has(id))return false;
+    seen.add(id);return true;
+   }
    if(x.type!=="sample")return true;
    const k=JSON.stringify([x.username,x.character,Math.floor(x.at/60000)]);if(seen.has(k))return false;seen.add(k);return true;
   }).sort((a,b)=>Number(a.type==="sample")-Number(b.type==="sample")).slice(0,150));
