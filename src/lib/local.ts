@@ -19,7 +19,7 @@ type Rows = { [K in keyof Database["public"]["Tables"]]: Tables<K> } & {
   carcara_friends: { sender: string; recipient: string; accepted: boolean };
 };
 type Result<T> = { data: T; error?: string; count?: number };
-async function post<T>(q: unknown): Promise<Result<T>> {
+export async function post<T>(q: unknown): Promise<Result<T>> {
   const r = await fetch("/api/dados", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -120,3 +120,4 @@ export const store = {
     }),
   },
 };
+
