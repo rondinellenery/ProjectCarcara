@@ -23,7 +23,10 @@ export function restoreDetails(sid,events,now,evidence){
    if(e.at<(p.sampleTime||0))continue;
    const fields=extra(e);if(!Object.keys(fields).length)continue;
    if(fields.profession){p.profession=fields.profession;proof.profession={value:p.profession,at:e.at};}
-   if(fields.nutrition){
+   if(fields.nutrition&&e.at>=(p.nutritionAt||0)){
+    p.nutritionAt=e.at;p.nutritionStatus="log";
+    const kg=fields.nutrition["Peso (kg)"];
+    if(Number.isFinite(kg)&&p.weights?.at(-1)!==kg)p.weights=[...(p.weights||[]),kg].slice(-30);
     p.nutrition={...p.nutrition,...fields.nutrition};
     proof.nutrition={value:fields.nutrition,at:e.at};
    }
