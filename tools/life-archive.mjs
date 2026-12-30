@@ -8,19 +8,37 @@ CREATE TABLE IF NOT EXISTS bridge_lives(id TEXT PRIMARY KEY,sid TEXT NOT NULL,sl
 CREATE INDEX IF NOT EXISTS bridge_lives_sid ON bridge_lives(sid);
 CREATE TABLE IF NOT EXISTS bridge_archive_initialized(sid TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS bridge_sharing(uid TEXT PRIMARY KEY,body TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS bridge_life_time(id TEXT PRIMARY KEY, millis INTEGER NOT NULL, segments INTEGER NOT NULL, first INTEGER NOT NULL, last INTEGER NOT NULL, sample REAL NOT NULL, active INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS bridge_hidden(id TEXT PRIMARY KEY);
 `);
 const parse=s=>JSON.parse(s);
 const identity=p=>JSON.stringify([p.username,p.character]);
 const slot=p=>JSON.stringify([p.username,p.slot??p.character,p.slot==null?"legacy":"slot"]);
 const rows=sid=>db.prepare("SELECT * FROM bridge_lives WHERE sid=? ORDER BY firstSeen DESC,rowid DESC").all(sid);
-const rowPlayer=r=>({...parse(r.body),id:r.id,firstSeen:r.firstSeen,lastSeen:r.lastSeen,archived:!!r.archived});
+const rowPlayer=r=>{
+  const time=db.prepare("SELECT * FROM bridge_life_time WHERE id=?").get(r.id);
+  return {...parse(r.body),id:r.id,firstSeen:r.firstSeen,lastSeen:r.lastSeen,archived:!!r.archived,...(time?{observed:time.millis/1000,segments:time.segments,seenFirst:time.first,seenLast:time.last}:{}),hidden:!!db.prepare("SELECT 1 FROM bridge_hidden WHERE id=?").get(r.id)};
+};
+const close=id=>db.prepare("UPDATE bridge_life_time SET active=0 WHERE id=?").run(id);
+export function stopTime(sid){db.prepare("UPDATE bridge_life_time SET active=0 WHERE id IN (SELECT id FROM bridge_lives WHERE sid=?)").run(sid);}
+function observeLife(id,p,players,presence){
+  if(presence===undefined)return; // historic migration is not a connection observation
+  if(!presence||p.dead!==false||!presence.names.includes(p.username)||!presence.aliases.includes(p.username)||players.filter(x=>x.username===p.username&&x.dead===false).length!==1){close(id);return;}
+  const old=db.prepare("SELECT * FROM bridge_life_time WHERE id=?").get(id);
+  if(old&&presence.stamp<=old.sample)return;
+  const gap=old?presence.stamp-old.sample:0;
+  const continuous=!!old?.active&&gap>0&&gap<=65000;
+  db.prepare("INSERT OR REPLACE INTO bridge_life_time VALUES(?,?,?,?,?,?,1)").run(id,(old?.millis||0)+(continuous?Math.round(gap):0),(old?.segments||0)+(continuous?0:1),old?.first??presence.at,Math.max(old?.last||0,presence.at),presence.stamp);
+}
 const merge=(before,after)=>{
   const {id,firstSeen,lastSeen,archived,...clean}=after;
   const d=privateDetail(after.detail);
   const old=privateDetail(before?.detail);
-  return {username:clean.username,character:clean.character,dead:clean.dead===null&&before?.dead!=null?before.dead:clean.dead, ...(clean.slot!=null?{slot:clean.slot}:{}),detail:d?{...d,facts:{...old?.facts,...d.facts}}:old};
+  const h=Number.isFinite(after.gameHours)?after.gameHours:d?.facts?.hours;
+  const prior=Number.isFinite(before?.gameHours)?before.gameHours:old?.facts?.hours;
+  return {username:clean.username,character:clean.character,...(Number.isFinite(h)&&(!Number.isFinite(prior)||h>=prior)?{gameHours:h,worldTimeSource:after.worldTimeSource||"save"}:Number.isFinite(prior)?{gameHours:prior,worldTimeSource:before?.worldTimeSource||"save"}:{}),dead:clean.dead===null&&before?.dead!=null?before.dead:clean.dead, ...(clean.slot!=null?{slot:clean.slot}:{}),detail:d?{...d,facts:{...old?.facts,...d.facts}}:old};
 };
-export function recordLives(sid,players,at){
+export function recordLives(sid,players,at,presence){
   if(!Array.isArray(players))return;
   const prior=rows(sid),used=new Set();
   const active=prior.filter(r=>!r.archived);
@@ -41,8 +59,9 @@ export function recordLives(sid,players,at){
     if(match)db.prepare("UPDATE bridge_lives SET slot=?,body=?,lastSeen=?,archived=0 WHERE id=?").run(k,body,Math.max(at,match.lastSeen),id);
     else db.prepare("INSERT INTO bridge_lives VALUES(?,?,?,?,?,?,0)").run(id,sid,k,body,at,at);
     used.add(id);
+    observeLife(id,p,players,presence);
   }
-  for(const r of active)if(!used.has(r.id))db.prepare("UPDATE bridge_lives SET archived=1 WHERE id=?").run(r.id);
+  for(const r of active)if(!used.has(r.id)){db.prepare("UPDATE bridge_lives SET archived=1 WHERE id=?").run(r.id);close(r.id);}
 }
 export function ensureArchive(sid){
   if(db.prepare("SELECT 1 FROM bridge_archive_initialized WHERE sid=?").get(sid))return;
@@ -53,8 +72,17 @@ export function ensureArchive(sid){
   if(latest)recordLives(sid,parse(latest.body),latest.received);
   db.prepare("INSERT OR IGNORE INTO bridge_archive_initialized VALUES(?)").run(sid);
 }
-export function archive(sid){ensureArchive(sid);return rows(sid).map(rowPlayer);}
+export function archive(sid,includeHidden=false){ensureArchive(sid);return rows(sid).map(rowPlayer).filter(p=>includeHidden||!p.hidden);}
+export function setHidden(uid,id,hidden){
+  const link=db.prepare("SELECT sid FROM bridge_links WHERE uid=?").get(uid);
+  if(!link||typeof id!=="string"||!archive(link.sid,true).some(p=>p.id===id))return false;
+  if(hidden)db.prepare("INSERT OR IGNORE INTO bridge_hidden VALUES(?)").run(id);
+  else db.prepare("DELETE FROM bridge_hidden WHERE id=?").run(id);
+  return true;
+}
 export function clearArchive(uid,sid){
+  db.prepare("DELETE FROM bridge_life_time WHERE id IN (SELECT id FROM bridge_lives WHERE sid=?)").run(sid);
+  db.prepare("DELETE FROM bridge_hidden WHERE id IN (SELECT id FROM bridge_lives WHERE sid=?)").run(sid);
   db.prepare("DELETE FROM bridge_lives WHERE sid=?").run(sid);
   db.prepare("DELETE FROM bridge_archive_initialized WHERE sid=?").run(sid);
   db.prepare("DELETE FROM bridge_sharing WHERE uid=?").run(uid);
@@ -67,7 +95,7 @@ export function sharing(uid){
 export function saveSharing(uid,config){
   const link=db.prepare("SELECT sid FROM bridge_links WHERE uid=?").get(uid);
   if(!link||!config||typeof config.enabled!=="boolean"||typeof config.allCharacters!=="boolean"||!Array.isArray(config.lifeIds)||config.lifeIds.length>1000||!Array.isArray(config.fields)||config.fields.some(f=>!groups.includes(f)))return false;
-  const ids=new Set(archive(link.sid).map(p=>p.id));
+  const ids=new Set(archive(link.sid,true).map(p=>p.id));
   if(config.lifeIds.some(id=>typeof id!=="string"||!ids.has(id)))return false;
   const settings={enabled:config.enabled,allCharacters:config.allCharacters,lifeIds:[...new Set(config.lifeIds)],fields:[...new Set(config.fields)]};
   db.prepare("INSERT OR REPLACE INTO bridge_sharing VALUES(?,?)").run(uid,JSON.stringify(settings));
@@ -85,7 +113,9 @@ export function visitFriend(uid,target){
     const out={id:p.id,character:p.character,dead:p.dead,archived:p.archived,firstSeen:p.firstSeen,lastSeen:p.lastSeen};
     if(config.fields.includes("traits"))for(const k of ["profession","positive","negative"])if(f[k]!==undefined)out[k]=f[k];
     if(config.fields.includes("progress")){
-      for(const k of ["hours","kills"])if(f[k]!==undefined)out[k]=f[k];
+      if(Number.isFinite(p.gameHours??f.hours))out.hours=p.gameHours??f.hours;
+      if(f.kills!==undefined)out.kills=f.kills;
+      for(const k of ["observed","segments","worldTimeSource"])if(p[k]!==undefined)out[k]=p[k];
       if(d)out.native253={xp:d.xp,levels:d.levels};
     }
     if(config.fields.includes("health")&&f.regions)out.regions=f.regions;
