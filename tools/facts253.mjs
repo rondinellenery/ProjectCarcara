@@ -110,24 +110,24 @@ function counters(b, end) {
     b[pos + 22] > 1
   )
     return;
+  const result = { hours, kills };
   if (
     ![23, 27, 31].every((i) => {
       const v = b.readFloatBE(pos + i);
       return v > 0.01 && v <= 10;
     })
   )
-    return;
+    return result;
   const values = [0, 4, 8, 12, 16].map((i) => b.readFloatBE(pos + i));
   if (
     !values.every((v) => Number.isFinite(v) && Math.abs(v) <= 20000) ||
     values[4] < 20 ||
     values[4] > 300
   )
-    return;
+    return result;
   const [cal, protein, fat, carbs, kg] = values.map((v) => Math.round(v * 100) / 100);
   return {
-    hours,
-    kills,
+    ...result,
     nutrition: {
       "Peso (kg)": kg,
       Calorias: cal,
