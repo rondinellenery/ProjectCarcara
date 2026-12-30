@@ -15,12 +15,13 @@ const fields=p=>{
   "Traços negativos":f?.negative,"XP":d?.xp,"Níveis":d?.levels,
   "Saúde":f?.regions,"Nutrição":p?.nutrition??f?.nutrition
  };
+ for(const label of ["Peso (kg)","Calorias","Proteínas (g)","Gorduras (g)","Carboidratos (g)"])out["Nutrição · "+label]=out["Nutrição"]?.[label];
  for(const k of ["XP","Níveis","Saúde","Nutrição"])
   for(const [key,value] of Object.entries(out[k]||{}))out[k+" · "+key]=value;
  return out;
 };
 const present=v=>v!=null&&v!==""&&(!v||typeof v!=="object"||Object.keys(v).length>0);
-const critical=["Personagem","Usuário","Vivo ou morto","Tempo no jogo","Zumbis abatidos","XP","Níveis"];
+const critical=["Nutrição","Personagem","Usuário","Vivo ou morto","Tempo no jogo","Zumbis abatidos","XP","Níveis"];
 // Each index comes from recordLives, never from a nickname lookup.
 export function audit(before,after,inputs,ids,evidence,now){
  const previous=new Map(before.map(p=>[p.id,p]));
@@ -42,7 +43,7 @@ export function audit(before,after,inputs,ids,evidence,now){
    const point=item&&log?.nutrition?.value?.[item]!=null?{at:log.nutrition.at,value:log.nutrition.value[item]}:log?.[key==="Criação"?"birth":key==="Causa da morte"?"cause":key==="Profissão"?"profession":key==="Nutrição"?"nutrition":key==="Tempo no jogo"?"hours":key==="Zumbis abatidos"?"kills":key==="Data da morte no jogo"?"deathEvent":"_"];
    if(point&&(!present(expected)||typeof expected==="number"&&point.value>expected||equal(v,point.value))){expected=point.value;at=point.at;}
    if(key==="Tempo conectado"&&life.seenLast!=null&&life.seenLast!==previous.get(life.id)?.seenLast)expected=life.observed;
-   const partial=present(expected)&&typeof expected==="object"&&!Array.isArray(expected)&&
+   const partial=(key==="Nutrição"&&present(expected)&&Object.keys(expected).length<5)||present(expected)&&typeof expected==="object"&&!Array.isArray(expected)&&
      !equal(v,expected)&&Object.entries(expected).every(([k,n])=>equal(v?.[k],n));
    const verified=present(v)&&equal(v,expected)&&equal(v,shown[key]);
    const counter=["Tempo no jogo","Zumbis abatidos"].includes(key);
