@@ -511,7 +511,7 @@ export function Career({
                         "Sessões observadas": fmt(p.segments),
                       }
                     : {}),
-                  ...(p.dead ? { Morte: date(p.died), Causa: p.cause } : {}),
+                  ...(p.dead ? { ...(p.died?{"Morte registrada pelo jogo":date(p.died)}:{"Morte detectada pelo portal":date(p.detected)}), Causa: p.cause || "Sem causa confirmada" } : {}),
                 }}
               />
             </Panel>
