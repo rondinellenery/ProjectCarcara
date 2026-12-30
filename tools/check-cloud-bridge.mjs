@@ -503,3 +503,27 @@ test("nutrição 253 sem XP, roupa ou contadores, leitura parcial, histórico e 
  const other=await push({...sheet,players:[{...p,character:"Zeca"}]});
  assert.equal(other.career.lives[0].nutrition,undefined);
 });
+
+test("aprendizado por vida, reenvio, queda de XP e nova vida no mesmo slot",async()=>{
+ const {details}=await import("./character-events.mjs");
+ const {mkdirSync,writeFileSync}=await import("node:fs");
+ const a=session("aprendizado"),id="76561198000000876",t=Date.now()-1000;
+ db.prepare("INSERT INTO bridge_links VALUES(?,?,?)").run(a.id,id,t);
+ const root=join(dir,"learning");mkdirSync(join(root,"Lua"),{recursive:true});
+ writeFileSync(join(root,"Lua","carcara-vidas.tsv"),["L1",t,id,"abc","Lia",1,"BRevista","BRevista","VFita","RCarpintaria"].join("\t"));
+ const events=details(root).bySteam.get(id);
+ const push=async(x,ev=[],dead=false)=>{
+  const p={username:"abc",character:"Lia",slot:"1",dead,detail:{xp:{"Força":x,"Condicionamento":0},levels:{"Força":1}}};
+  const r=await post("/api/coleta",{reading:null,sheets:[{sid:id,players:[p],events:ev}]},{authorization:"Bearer "+token});
+  assert.equal(r.status,200);
+  return (await (await player(a,{action:"read"})).json()).career.lives.find(l=>!l.archived);
+ };
+ const first=await push(50,events);
+ assert.deepEqual(first.learning,{known:1,reading:["Revista"],videos:["Fita"],recipes:["Carpintaria"]});
+ assert.equal(first.gains,undefined);
+ await push(54,events);await push(52);
+ const end=await push(54,events,true);
+ assert.deepEqual(end.gains,{"Força":4});assert.deepEqual(end.learning,first.learning);
+ const next=await push(80);
+ assert.equal(next.learning,undefined);assert.equal(next.gains,undefined);
+});
