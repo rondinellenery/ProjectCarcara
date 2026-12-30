@@ -1,3 +1,4 @@
+import {worldImage} from "./world-image.mjs";
 import {extra} from "./character-fields.mjs";
 import {restoreDetails} from "./restore-details.mjs";
 import {audit,auditReport} from "./sheet-audit.mjs";
@@ -18,6 +19,7 @@ const flowCookie = (v, age) => "carcara_cloud_steam="+v+"; Path=/api/meu-jogo/vo
 const strings=(a,max,n)=>Array.isArray(a)&&a.length<=max&&a.every(v=>typeof v==="string"&&v.trim()&&v.length<=n);
 
 db.exec(`
+CREATE TABLE IF NOT EXISTS bridge_world(id INTEGER PRIMARY KEY,bounds TEXT NOT NULL,image BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS bridge_status(id INTEGER PRIMARY KEY CHECK(id=1),body TEXT,received INTEGER);
 CREATE TABLE IF NOT EXISTS bridge_links(uid TEXT PRIMARY KEY,sid TEXT UNIQUE NOT NULL,created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS bridge_sheet(sid TEXT PRIMARY KEY,body TEXT,received INTEGER);
@@ -88,7 +90,7 @@ async function verifySteam(q, expected, send) {
 }
 export async function handleBridge(req,send=fetch) {
   const url=new URL(req.url), path=url.pathname;
-  if(!["/api/carcara-local","/api/coleta","/api/meu-jogo","/api/meu-jogo/voltar"].includes(path))return null;
+  if(!["/api/carcara-local","/api/coleta","/api/meu-jogo","/api/meu-jogo/voltar","/api/mapa-mundo","/api/mapa-mundo/bounds"].includes(path))return null;
   if(!cloud)return json({error:"Integração online não configurada."},503);
   if(url.host!==new URL(cloud).host)return json({},403);
   try{
@@ -110,6 +112,12 @@ export async function handleBridge(req,send=fetch) {
       if(req.method!=="POST")return json({},405);
       if(!req.headers.get("content-type")?.startsWith("application/json"))return json({},415);
       const payload=await body(req,1048576),now=Date.now();
+      if(url.searchParams.get("map")==="1"){
+        let img;
+        try{img=worldImage(payload)}catch{return json({error:"Mapa inválido."},400)}
+        db.prepare("INSERT OR REPLACE INTO bridge_world VALUES(1,?,?)").run(JSON.stringify(payload.bounds),img);
+        return json({map:true});
+      }
       if(!payload||!Array.isArray(payload.sheets)||payload.sheets.length>50)return json({error:"Formato inválido de fichas."},400);
       // O coletor autentica a leitura e calcula sua idade no computador de origem.
       // Rebase para o relógio do servidor, não para uma hora absoluta fornecida pelo cliente.
@@ -134,7 +142,7 @@ export async function handleBridge(req,send=fetch) {
         for(const {sid,players,verifiedAliases,counters,events} of payload.sheets){
           if(!db.prepare("SELECT 1 FROM bridge_links WHERE sid=?").get(sid))continue;
           ensureArchive(sid);
-          const p=players===null?null:players.map(x=>({...basic(x),...extra(x),...(Number.isSafeInteger(x.gameKills)&&x.gameKills>=0&&x.gameKills<=1e7?{gameKills:x.gameKills}:{}),detail:privateDetail(x.detail),...(Number.isFinite(x.gameHours)&&x.gameHours>=0&&x.gameHours<=1e6&&["live","save"].includes(x.worldTimeSource)?{gameHours:x.gameHours,worldTimeSource:x.worldTimeSource}:{})}));
+          const p=players===null?null:players.map(x=>({...basic(x),...extra(x),...(Array.isArray(x.area)&&x.area.length===2&&x.area.every(v=>Number.isSafeInteger(v)&&v>=500&&v<=150500&&v%1000===500)?{area:x.area}:{}),...(Number.isSafeInteger(x.gameKills)&&x.gameKills>=0&&x.gameKills<=1e7?{gameKills:x.gameKills}:{}),detail:privateDetail(x.detail),...(Number.isFinite(x.gameHours)&&x.gameHours>=0&&x.gameHours<=1e6&&["live","save"].includes(x.worldTimeSource)?{gameHours:x.gameHours,worldTimeSource:x.worldTimeSource}:{})}));
           const raw=JSON.stringify(p);
           db.prepare("INSERT OR REPLACE INTO bridge_sheet VALUES(?,?,?)").run(sid,raw,now);
           if(verifiedAliases)db.prepare("INSERT OR REPLACE INTO bridge_aliases VALUES(?,?,?)").run(sid,JSON.stringify([...new Set(verifiedAliases)]),now);
@@ -174,6 +182,14 @@ export async function handleBridge(req,send=fetch) {
     }
     const user=who({headers:Object.fromEntries(req.headers.entries())});
     if(!user)return json({},403);
+    if(path.startsWith("/api/mapa-mundo")){
+      if(req.method!=="GET")return json({},405);
+      if(!db.prepare("SELECT 1 FROM bridge_links WHERE uid=?").get(user.id))return json({},403);
+      const bounds=path.endsWith("/bounds");
+      const map=db.prepare(bounds?"SELECT bounds FROM bridge_world WHERE id=1":"SELECT image FROM bridge_world WHERE id=1").get();
+      if(!map)return json({},404);
+      return bounds?json(JSON.parse(map.bounds)):new Response(map.image,{headers:{"Content-Type":"image/png","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
+    }
     db.prepare("DELETE FROM bridge_flow WHERE until<=?").run(Date.now());
     if(path.endsWith("/voltar")){
       if(req.method!=="GET")return json({},405);
