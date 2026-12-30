@@ -30,5 +30,5 @@ test('coletor em espera, falha de rede, envio, parada e retorno do jogo',async t
  await assert.rejects(import('./collector-cloud.mjs'),/end-test/);
  assert.match(states[0],/Aguardando/);assert.match(states[1],/Falha/);
  assert.match(states[2],/Envio confirmado/);assert.match(states[3],/Portal avisado/);assert.match(states[4],/Envio confirmado/);
- assert.deepEqual(calls,[[1,'POST'],[2,'POST'],[2,'GET'],[3,'POST'],[4,'POST'],[4,'GET']]);
+ assert.deepEqual(calls,[[1,'POST'],[2,'POST'],[2,'GET'],[3,'POST'],[3,'GET'],[4,'POST'],[4,'GET']]);
 });
