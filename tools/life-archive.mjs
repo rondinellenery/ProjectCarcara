@@ -40,7 +40,7 @@ const merge=(before,after)=>{
   const newKills=after.gameKills??d?.facts?.kills;
   const fresh=Number.isFinite(newKills)&&(!Number.isFinite(oldKills)||newKills>oldKills);
   return {gameKills:fresh?newKills:oldKills,killSource:fresh?(after.gameKills!=null?"live":"save"):before?.killSource,
-    diedAt:before?.diedAt,username:clean.username,character:clean.character,...(Number.isFinite(h)&&(!Number.isFinite(prior)||h>prior)?{gameHours:h,worldTimeSource:after.worldTimeSource||"save"}:Number.isFinite(prior)?{gameHours:prior,worldTimeSource:before?.worldTimeSource||"save"}:{}),dead:clean.dead===null&&before?.dead!=null?before.dead:clean.dead, ...(clean.slot!=null?{slot:clean.slot}:{}),detail:d?{
+    diedAt:before?.diedAt,deathEvent:before?.deathEvent,deathConflict:before?.deathConflict,username:clean.username,character:clean.character,...(Number.isFinite(h)&&(!Number.isFinite(prior)||h>prior)?{gameHours:h,worldTimeSource:after.worldTimeSource||"save"}:Number.isFinite(prior)?{gameHours:prior,worldTimeSource:before?.worldTimeSource||"save"}:{}),dead:clean.dead===null&&before?.dead!=null?before.dead:clean.dead, ...(clean.slot!=null?{slot:clean.slot}:{}),detail:d?{
       xp:{...old?.xp,...d.xp},levels:{...old?.levels,...d.levels},
       facts:{...old?.facts,...d.facts,...(d.facts.nutrition?{nutrition:{...old?.facts?.nutrition,...d.facts.nutrition}}:{})}
     }:old};
@@ -153,6 +153,15 @@ export function recoverCounters(sid,points,now,evidence=new Map()){
    const value=x[key];
    if(!Number.isFinite(value)||value<0||(key==="hours"?value>1e6:!Number.isSafeInteger(value)||value>1e7))continue;
    if(!proof[key]||proof[key].value<value||(proof[key].value===value&&proof[key].at<x.at))proof[key]={at:x.at,value};
+  }
+  if(x.death&&p.dead===true&&!p.deathConflict&&((Number.isFinite(x.hours)&&x.hours>=0&&x.hours<=1e6)||(Number.isSafeInteger(x.kills)&&x.kills>=0&&x.kills<=1e7))){
+   // A second distinct event in this life makes the attribution uncertain.
+   if(p.deathEvent&&p.deathEvent!==x.at){
+    delete p.deathEvent;delete proof.deathEvent;p.deathConflict=true;changes.add(r);
+   }else{
+    if(!p.deathEvent){p.deathEvent=x.at;changes.add(r);}
+    proof.deathEvent={value:x.at,at:x.at};
+   }
   }
   evidence.set(r.id,proof);
   const source=x.death?"death":"log";
