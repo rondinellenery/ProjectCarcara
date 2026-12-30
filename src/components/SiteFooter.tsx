@@ -15,19 +15,21 @@ export function SiteFooter() {
         </div>
         <nav className="flex flex-col gap-2" aria-label="Portal">
           <p className="field-label">Portal</p>
-          <Link to="/jogar" className={link}>Jogar agora</Link>
+          <Link to="/jogar" className={link}>Como entrar</Link>
           <Link to="/servidor" className={link}>Central de Operações</Link>
           <Link to="/jogadores" className={link}>Jogadores e amigos</Link>
           <Link to="/noticias" className={link}>Notícias</Link>
+          <Link to="/noticias" hash="eventos" className={link}>Eventos</Link>
           <Link to="/regras" className={link}>Regras</Link>
         </nav>
         <nav className="flex flex-col gap-2" aria-label="Documentos">
           <p className="field-label">Documentos</p>
           <Link to="/privacidade" className={link}>Política de privacidade</Link>
           <Link to="/termos" className={link}>Termos de uso</Link>
-          <Link to="/roteiro" className={link}>Próximas fases</Link>
+
         </nav>
       </div>
     </footer>
   );
 }
+
