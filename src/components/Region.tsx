@@ -3,15 +3,21 @@ export function Region({ area, dead }: { area: [number, number]; dead: boolean |
   const [bounds, load] = useState<number[] | null>();
   useEffect(() => {
     let active = true;
-    fetch("/api/mapa-mundo/bounds")
+    let retry: ReturnType<typeof setTimeout>;
+    const lookup = () => { void fetch("/api/mapa-mundo/bounds",{cache:"no-store"})
       .then((r) => (r.ok ? r.json() : null))
       .then((b) => {
-        if (active) load(b);
+        if (!active) return;
+        if(Array.isArray(b)&&b.length===4&&b.every(Number.isFinite)&&b[2]>0&&b[3]>0)load(b);
+        else {load(null); retry=setTimeout(lookup,60000);}
       })
       .catch(() => {
-        if (active) load(null);
+        if (active) {load(null);retry=setTimeout(lookup,60000);}
       });
+    };
+    lookup();
     return () => {
+      clearTimeout(retry);
       active = false;
     };
   }, []);
@@ -43,7 +49,8 @@ export function Region({ area, dead }: { area: [number, number]; dead: boolean |
     <div style={{ position: "relative", overflow: "hidden", aspectRatio: w / h }}>
       <img
         draggable={false}
-        style={{ width: "100%", display: "block" }}
+        style={{ width: "100%", height: "100%", display: "block" }}
+        onError={() => load(null)}
         src="/api/mapa-mundo"
         alt="Mapa gerado com os arquivos locais do mundo"
       />
@@ -67,6 +74,7 @@ export function Region({ area, dead }: { area: [number, number]; dead: boolean |
           ? "Última região salva do personagem falecido. O local exato da morte não foi confirmado."
           : "Região do último salvamento. A posição pode ter mudado."}
       </p>
+      <p>Setor aproximado · coluna {Math.floor(area[0]/1000)+1}, linha {Math.floor(area[1]/1000)+1} · grade de 1 km</p>
       {ready ? (
         <>
           <button
@@ -135,7 +143,7 @@ export function Region({ area, dead }: { area: [number, number]; dead: boolean |
         <p>
           {bounds === undefined
             ? "Lendo o mapa instalado…"
-            : "Não foi possível confirmar o mapa e a escala locais."}
+            : "Base cartográfica indisponível ou região fora dos limites do mapa."}
         </p>
       )}
       <p>
