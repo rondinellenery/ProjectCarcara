@@ -1,3 +1,4 @@
+import {counters} from "./life-counters.mjs";
 // Envia telemetria e fichas privadas de SteamIDs já verificados no portal.
 import { createSocket } from "node:dgram";
 import { readPlayers, readRoster } from "./cloud-career.mjs";
@@ -71,16 +72,20 @@ async function tick(){
   if(automatic&&!reading&&!hadReading){status("Aguardando servidor local na porta "+port);return;}
   await call("POST","",envelope(reading,[]));
   hadReading=!!reading;
-  if(automatic&&!reading){status("Servidor sem leitura. Portal avisado. Aguardando retorno.");return;}
+  const logs=counters(join(root,"Dados-Principal","Logs"));
   let after="", count=0, detailed=0;
+  const summary={lives:0,hours:0,kills:0,deaths:0};let received=0,missing=0;
   do{
     const list=await call("GET",after?"?after="+encodeURIComponent(after):"");
     if(!Array.isArray(list.sids)||list.sids.length>50||list.sids.some(x=>typeof x!=="string"||!/^7656\d{13}$/.test(x)))throw Error("Lista Steam inválida.");
     const data=readPlayers(save,list.sids,join(root,"Dados-Principal","Lua","carcara-observado.txt"));
+    for(const sheet of data)sheet.counters=logs.bySteam.get(sheet.sid)||[];
     detailed+=data.reduce((n,s)=>n+(s.players||[]).filter(p=>p.detail).length,0);
     for(let i=0;i<data.length;i+=1){
       const current=reading&&Date.now()-reading.at<45000?reading:local(port)||await queryStatus();
-      await call("POST","",envelope(current,data.slice(i,i+1)));
+      if(data[i].players===null)missing++;
+      const reply=await call("POST","",{...envelope(current,data.slice(i,i+1)),report:once});
+      if(once&&reply.receipt){received++;for(const k of Object.keys(summary))summary[k]+=reply.receipt[k];}
     }
     count+=list.sids.length;
     if(list.next!==null&&(!/^7656\d{13}$/.test(list.next)||list.next<=after))throw Error("Paginação inválida.");
@@ -97,7 +102,13 @@ async function tick(){
       console.log("Diretório histórico:",roster.length,"nome(s) do jogo.");
     }
   }
-  if(reading)status("Envio confirmado | Jogadores: "+reading.players+"/"+reading.max+" | Personagens detalhados: "+detailed);
+  if(!reading)status("Servidor sem leitura. Portal avisado. Aguardando retorno.");
+  if(reading)status("Envio confirmado | Jogadores: "+reading.players+"/"+reading.max+" | Personagens detalhados: "+detailed+" | Eventos com contadores: "+logs.events);
+  if(once){
+    console.log("Leituras indisponíveis do banco:",missing);
+    console.log(received?"Portal | fichas: "+summary.lives+" | com horas: "+summary.hours+" | com abates: "+summary.kills+" | recuperadas do registro de morte: "+summary.deaths:count?"Portal ainda sem confirmação dos contadores. Confira a implantação.":"Nenhuma Steam vinculada.");
+  }
+  console.log("Logs de jogador:",logs.files,"| Eventos com contadores:",logs.events,"| Mortes com contadores:",logs.deaths);
   console.log(new Date().toLocaleTimeString(),"|",reading?"Servidor confirmado: "+reading.players+"/"+reading.max:"Sem leitura recente do servidor","| SteamIDs consultados:",count,"| Personagens com dados detalhados:",detailed);
 }
 console.log("Carcará: coletor HTTPS iniciado. UDP local:",port,"| Portal:",base.origin);
