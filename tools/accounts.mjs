@@ -82,7 +82,10 @@ export function who(req) {
     )
     .get(hash(sid), Date.now());
   if (!u) return null;
-  const owner = get("system", "owner")?.id === u.id;
+  const owner = get("system", "owner")?.id === u.id || get("system","google-owner")?.id === u.id;
+  const access=get("access",u.id)||{};
+  if(access.blocked&&!owner)return null;
+  if(!access.seen || Date.now()-access.seen>60000)put("access",u.id,{...access,seen:Date.now()});
   const roles = [
     "player",
     ...all("user_roles")
@@ -114,6 +117,14 @@ export function signIn(profile) {
       created_at: new Date().toISOString(),
       preparation_checklist: [],
     });
+  if(profile.email.trim().toLowerCase()==="rondipaper@gmail.com"){
+    const pinned=get("system","google-owner");
+    if(!pinned)put("system","google-owner",{id:uid});
+    else if(pinned.id!==uid)throw Error("Identidade Google divergente");
+  }
+  const access=get("access",uid)||{};
+  if(access.blocked && !["owner","google-owner"].some(k=>get("system",k)?.id===uid))throw Error("Acesso suspenso");
+  put("access",uid,{...access,seen:Date.now(),login:Date.now(),logins:[Date.now(),...(access.logins||[])].slice(0,10)});
   const sid = random();
   db.prepare("DELETE FROM sessions WHERE expires<=?").run(Date.now());
   db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(hash(sid), uid, Date.now() + 43200000);
@@ -214,3 +225,4 @@ export function accounts(server, send = fetch) {
     }
   });
 }
+
