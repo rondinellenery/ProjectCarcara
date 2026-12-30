@@ -26,6 +26,8 @@ export function savedJob(bytes){
 export const nutritionKeys={"Weight":"Peso (kg)","Calories":"Calorias","Proteins":"Proteínas (g)","Lipids":"Gorduras (g)","Carbohydrates":"Carboidratos (g)"};
 export function extra(p){
  const out={};
+ const learning=combineLearning(p?.learning);
+ if(learning)out.learning=learning;
  if(jobLabels.includes(p?.profession))out.profession=p.profession;
  const nutrition={};
  for(const k of Object.values(nutritionKeys)){
@@ -36,3 +38,18 @@ export function extra(p){
  return out;
 }
 export const causeLabels=["Jogador","Ataque de zumbis","Infecção","Sangramento","Fome","Hipotermia","Envenenamento","Desidratação","Mordida","Queda","Fogo"];
+
+// Only game-provided names, never raw chat, inventory or client commands.
+export function combineLearning(...sources){
+ const out={};
+ for(const source of sources){
+  if(!source||typeof source!=="object")continue;
+  for(const k of ["reading","videos","recipes"]){
+   if(!Array.isArray(source[k]))continue;
+   const names=source[k].slice(0,256).filter(t=>typeof t==="string"&&t.trim()&&t.length<=120&&!/[\x00-\x1f\x7f]/.test(t));
+   if(names.length)out[k]=Array.from(new Set([...(out[k]||[]),...names.map(t=>t.trim())])).slice(0,256);
+  }
+  if(Number.isSafeInteger(source.known)&&source.known>=0&&source.known<=50000)out.known=Math.max(out.known||0,source.known);
+ }
+ return Object.keys(out).length?out:undefined;
+}
