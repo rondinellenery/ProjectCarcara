@@ -1,3 +1,4 @@
+import { ImageField } from "./ImageField";
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -19,10 +20,11 @@ const schema = z.object({
   category: z.enum(NEWS_CATEGORIES),
   excerpt: z.string().trim().max(300, "O resumo tem no máximo 300 caracteres"),
   body: z.string().trim().min(1, "Escreva o texto da notícia").max(20000),
+  image_path:z.string().nullable().optional(), image_alt:z.string().max(300).optional(), event_at:z.string().nullable().optional(),
   pinned: z.boolean(),
   published: z.boolean(),
 });
-type Draft = { id: string | null; title: string; category: string; excerpt: string; body: string; pinned: boolean; published: boolean; published_at: string | null };
+type Draft = { image_path?:string|null; image_alt?:string; event_at?:string|null; id: string | null; title: string; category: string; excerpt: string; body: string; pinned: boolean; published: boolean; published_at: string | null };
 const EMPTY: Draft = { id: null, title: "", category: "Novidades", excerpt: "", body: "", pinned: false, published: false, published_at: null };
 
 function slugify(title: string): string {
@@ -37,7 +39,7 @@ function slugify(title: string): string {
   return `${base || "comunicado"}-${Date.now().toString(36)}`;
 }
 
-export function NewsTab({ userId }: { userId: string }) {
+export function NewsTab({ userId,events=false }: { userId: string;events?:boolean }) {
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<Draft | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -45,11 +47,12 @@ export function NewsTab({ userId }: { userId: string }) {
   const news = useQuery({
     queryKey: ["admin", "news"],
     queryFn: async () => {
-      const { data, error: err } = await store.from("news").select("id, title, category, excerpt, body, pinned, published, published_at, created_at").order("created_at", { ascending: false }).limit(200);
+      const { data, error: err } = await store.from("news").select("id, title, category, excerpt, body, pinned, published, published_at, created_at").order("created_at", { ascending: false });
       if (err) throw err;
       return data;
     },
   });
+  const posts=news.data?.filter(n=>(n.category==="Eventos")===events);
   const refresh = () => Promise.all([queryClient.invalidateQueries({ queryKey: ["admin"] }), queryClient.invalidateQueries({ queryKey: ["portal"] }), queryClient.invalidateQueries({ queryKey: ["news"] })]);
 
   const save = useMutation({
@@ -61,11 +64,11 @@ export function NewsTab({ userId }: { userId: string }) {
       if (err) throw err;
     },
     onSuccess: async () => {
-      toast.success("Notícia salva.");
+      toast.success("Publicação salva.");
       setEditing(null);
       await refresh();
     },
-    onError: () => toast.error("Não foi possível salvar a notícia."),
+    onError: () => toast.error("Não foi possível salvar a publicação."),
   });
   const remove = useMutation({
     mutationFn: async (id: string) => {
@@ -73,15 +76,16 @@ export function NewsTab({ userId }: { userId: string }) {
       if (err) throw err;
     },
     onSuccess: async () => {
-      toast.success("Notícia excluída.");
+      toast.success("Publicação excluída.");
       await refresh();
     },
-    onError: () => toast.error("Não foi possível excluir a notícia."),
+    onError: () => toast.error("Não foi possível excluir a publicação."),
   });
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!editing) return;
+    if(events&&editing.published&&!editing.event_at)return setError("Informe data e hora do evento.");
     const parsed = schema.safeParse(editing);
     if (!parsed.success) return setError(parsed.error.issues[0]?.message ?? "Confira os campos.");
     setError(null);
@@ -90,10 +94,10 @@ export function NewsTab({ userId }: { userId: string }) {
 
   return (
     <div className="space-y-4">
-      <Button onClick={() => { setError(null); setEditing(EMPTY); }}>Nova notícia</Button>
-      <ListState loading={news.isLoading} error={news.isError} empty={news.data?.length === 0 && "Nenhuma notícia cadastrada ainda."} retry={() => void news.refetch()}>
+      <Button onClick={() => { setError(null); setEditing({...EMPTY,category:events?"Eventos":"Novidades"}); }}>{events?"Novo evento":"Nova notícia"}</Button>
+      <ListState loading={news.isLoading} error={news.isError} empty={posts?.length === 0 && "Nenhuma publicação nesta seção."} retry={() => void news.refetch()}>
         <ul className="panel divide-y divide-border">
-          {news.data?.map((n) => (
+          {posts?.map((n) => (
             <li key={n.id} className="grid gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
               <div className="min-w-0">
                 <p className="field-label">
@@ -103,7 +107,7 @@ export function NewsTab({ userId }: { userId: string }) {
                 <p className="truncate font-display text-lg uppercase">{n.title}</p>
               </div>
               <div className="flex flex-wrap gap-2">
-                <Button variant="outline" size="sm" onClick={() => { setError(null); setEditing({ id: n.id, title: n.title, category: n.category, excerpt: n.excerpt, body: n.body, pinned: n.pinned, published: n.published, published_at: n.published_at }); }}>
+                <Button variant="outline" size="sm" onClick={() => { setError(null); setEditing({ ...n,id: n.id, title: n.title, category: n.category, excerpt: n.excerpt, body: n.body, pinned: n.pinned, published: n.published, published_at: n.published_at }); }}>
                   Editar
                 </Button>
                 <ConfirmDelete what={n.title} onConfirm={() => remove.mutate(n.id)} />
@@ -116,8 +120,8 @@ export function NewsTab({ userId }: { userId: string }) {
       <Dialog open={editing !== null} onOpenChange={(o) => !o && setEditing(null)}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>{editing?.id ? "Editar notícia" : "Nova notícia"}</DialogTitle>
-            <DialogDescription>Rascunhos só aparecem para a administração. Notícias fixadas vão para a página inicial.</DialogDescription>
+            <DialogTitle>{editing?.id ? "Editar publicação" : events?"Novo evento":"Nova notícia"}</DialogTitle>
+            <DialogDescription>Rascunhos só aparecem para a administração. As publicações aparecem na seção correspondente da página inicial.</DialogDescription>
           </DialogHeader>
           {editing && (
             <form onSubmit={submit} className="space-y-4" noValidate>
@@ -125,17 +129,18 @@ export function NewsTab({ userId }: { userId: string }) {
                 <Label htmlFor="news-title">Título</Label>
                 <Input id="news-title" maxLength={140} value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} />
               </div>
-              <div className="space-y-1">
+              {events?<label className="block">Data e horário de Fortaleza<Input type="datetime-local" value={editing.event_at||""} onChange={e=>setEditing({...editing,event_at:e.target.value||null})}/></label>:<div className="space-y-1">
                 <Label htmlFor="news-category">Categoria</Label>
                 <Select value={editing.category} onValueChange={(v) => setEditing({ ...editing, category: v })}>
                   <SelectTrigger id="news-category"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {NEWS_CATEGORIES.map((c) => (
+                    {NEWS_CATEGORIES.filter(c=>c!=="Eventos").map((c) => (
                       <SelectItem key={c} value={c}>{c}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-              </div>
+              </div>}
+              <ImageField path={editing.image_path||null} alt={editing.image_alt||""} onChange={(image_path,image_alt)=>setEditing(prev=>prev?{...prev,image_path,image_alt}:null)}/>
               <div className="space-y-1">
                 <Label htmlFor="news-excerpt">Resumo</Label>
                 <Textarea id="news-excerpt" rows={2} maxLength={300} value={editing.excerpt} onChange={(e) => setEditing({ ...editing, excerpt: e.target.value })} />
@@ -149,12 +154,12 @@ export function NewsTab({ userId }: { userId: string }) {
                   <Switch checked={editing.published} onCheckedChange={(c) => setEditing({ ...editing, published: c })} /> Publicada
                 </label>
                 <label className="flex items-center gap-2 text-sm">
-                  <Switch checked={editing.pinned} onCheckedChange={(c) => setEditing({ ...editing, pinned: c })} /> Fixar na página inicial
+                  <Switch checked={editing.pinned} onCheckedChange={(c) => setEditing({ ...editing, pinned: c })} /> Destacar na seção
                 </label>
               </div>
               <FieldError message={error} />
               <DialogFooter>
-                <Button type="submit" disabled={save.isPending}>{save.isPending ? "Salvando…" : "Salvar notícia"}</Button>
+                <Button type="submit" disabled={save.isPending}>{save.isPending ? "Salvando…" : editing.published?"Salvar e publicar":"Salvar rascunho"}</Button>
               </DialogFooter>
             </form>
           )}
@@ -163,3 +168,4 @@ export function NewsTab({ userId }: { userId: string }) {
     </div>
   );
 }
+
