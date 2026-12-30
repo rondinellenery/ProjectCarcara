@@ -93,7 +93,7 @@ function counters(b, end) {
     if (
       n > 100 ||
       pos + n + 2 > b.length ||
-      !/^base:[a-z0-9_.-]+$/i.test(b.toString("utf8", pos, pos + n))
+      !/^[a-z0-9_.-]+:[a-z0-9_.-]+$/i.test(b.toString("utf8", pos, pos + n))
     )
       return;
     pos += n + 2;
