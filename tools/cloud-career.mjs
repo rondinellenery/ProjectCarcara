@@ -61,7 +61,8 @@ export function readPlayers(save,ids,liveFile) {
     const blob=cols.includes("worldversion")&&cols.includes("data")?", worldversion, CASE WHEN worldversion=253 AND length(data)<=524288 THEN data END AS bytes":"";
     const slotCol=cols.includes("playerindex")?"playerIndex":cols.includes("id")?"id":null;
     const slotSelect=slotCol?", CAST("+slotCol+" AS TEXT) AS slot":"";
-    const stmt=db.prepare("SELECT username,"+name+" AS character,isDead AS dead"+blob+slotSelect+" FROM networkPlayers WHERE CAST(steamid AS TEXT)=? ORDER BY username,character,dead LIMIT 100");
+    const xy=cols.includes("x")&&cols.includes("y")?",x,y":"";
+    const stmt=db.prepare("SELECT username,"+name+" AS character,isDead AS dead"+blob+slotSelect+xy+" FROM networkPlayers WHERE CAST(steamid AS TEXT)=? ORDER BY username,character,dead LIMIT 100");
     // Nunca associe um apelido apenas por semelhança. Confirme o dono em todas as
     // linhas do banco do jogo, inclusive contas que ainda não vinculam Steam.
     const owner=db.prepare("SELECT DISTINCT CAST(steamid AS TEXT) AS sid FROM networkPlayers WHERE username COLLATE NOCASE=? LIMIT 2");
@@ -70,7 +71,8 @@ export function readPlayers(save,ids,liveFile) {
       const players=stmt.all(sid).map(r=>{
       let detail=null;
       try{detail=privateDetail(decode253(r.bytes,r.worldversion));}catch{}
-      return {username:String(r.username||"").slice(0,120),character:r.character==null?null:String(r.character).slice(0,180),dead:r.dead===1?true:r.dead===0?false:null,...(typeof r.slot==="string"&&/^[0-9]{1,20}$/.test(r.slot)?{slot:r.slot}:{}),detail};
+      const area=[r.x,r.y].every(v=>Number.isFinite(v)&&v>0&&v<151000)?[r.x,r.y].map(v=>Math.floor(v/1000)*1000+500):null;
+      return {...(area?{area}:{}),username:String(r.username||"").slice(0,120),character:r.character==null?null:String(r.character).slice(0,180),dead:r.dead===1?true:r.dead===0?false:null,...(typeof r.slot==="string"&&/^[0-9]{1,20}$/.test(r.slot)?{slot:r.slot}:{}),detail};
       });
       const verifiedAliases=[...new Set(players.map(p=>p.username).filter(n=>n.trim()))].filter(n=>{
         const matches=owner.all(n);
@@ -107,6 +109,6 @@ export function buildCareer(players) {
   if(!players?.length)return undefined;
   return {privateOnly:true,shared:false,visitors:[],lives:players.map(p=>{
     const d=privateDetail(p.detail);
-    return {...basic(p),...(p.dead&&p.diedAt?{detected:p.diedAt}:{}),...(p.dead&&p.deathEvent?{died:new Date(p.deathEvent).toISOString()}:{}),...(p.id?{id:p.id,firstSeen:p.firstSeen,lastSeen:p.lastSeen,archived:p.archived}:{}),...(d?{...d.facts,experimental:true,native253:{xp:d.xp,levels:d.levels}}:{}),...extra(p),...(p.birth?{created:new Date(p.birth).toISOString()}:{}),...(p.zeroAt?{zeroAt:p.zeroAt}:{}),...(p.cause?{cause:p.causeEstimated?p.cause+" (provável)":p.cause}:{}),...(Number.isFinite(p.gameKills)?{kills:p.gameKills,killSource:p.killSource}:{}),...(Number.isFinite(p.gameHours)?{hours:p.gameHours,worldTimeSource:p.worldTimeSource}:{}),...Object.fromEntries(["observed","segments","seenFirst","seenLast"].filter(k=>p[k]!==undefined).map(k=>[k,p[k]]))};
+    return {...basic(p),...(p.area?{area:p.area,areaAt:p.areaAt,areaLog:p.areaLog}:{}),...(p.dead&&p.diedAt?{detected:p.diedAt}:{}),...(p.dead&&p.deathEvent?{died:new Date(p.deathEvent).toISOString()}:{}),...(p.id?{id:p.id,firstSeen:p.firstSeen,lastSeen:p.lastSeen,archived:p.archived}:{}),...(d?{...d.facts,experimental:true,native253:{xp:d.xp,levels:d.levels}}:{}),...extra(p),...(p.birth?{created:new Date(p.birth).toISOString()}:{}),...(p.zeroAt?{zeroAt:p.zeroAt}:{}),...(p.cause?{cause:p.causeEstimated?p.cause+" (provável)":p.cause}:{}),...(Number.isFinite(p.gameKills)?{kills:p.gameKills,killSource:p.killSource}:{}),...(Number.isFinite(p.gameHours)?{hours:p.gameHours,worldTimeSource:p.worldTimeSource}:{}),...Object.fromEntries(["observed","segments","seenFirst","seenLast"].filter(k=>p[k]!==undefined).map(k=>[k,p[k]]))};
   })};
 }
