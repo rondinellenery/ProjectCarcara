@@ -1,3 +1,4 @@
+import {readNutrition} from "./nutrition253.mjs";
 import {extra,jobLabels,nutritionKeys,occupation} from "./character-fields.mjs";
 // Projeção privada e limitada dos dados reconhecidos no salvamento 253.
 // Não inclui BLOBs, coordenadas, IDs de terceiros ou estado inventado.
@@ -71,8 +72,10 @@ export function readPlayers(save,ids,liveFile) {
       const players=stmt.all(sid).map(r=>{
       let detail=null;
       try{detail=privateDetail(decode253(r.bytes,r.worldversion));}catch{}
+      const n=readNutrition(r.bytes,r.worldversion,r.username);
+      const saved=n.nutrition??detail?.facts?.nutrition;
       const area=[r.x,r.y].every(v=>Number.isFinite(v)&&v>0&&v<151000)?[r.x,r.y].map(v=>Math.floor(v/1000)*1000+500):null;
-      return {...(area?{area}:{}),username:String(r.username||"").slice(0,120),character:r.character==null?null:String(r.character).slice(0,180),dead:r.dead===1?true:r.dead===0?false:null,...(typeof r.slot==="string"&&/^[0-9]{1,20}$/.test(r.slot)?{slot:r.slot}:{}),detail};
+      return {nutritionStatus:saved?"saved":n.status,...(saved?{nutrition:saved}:{}),...(area?{area}:{}),username:String(r.username||"").slice(0,120),character:r.character==null?null:String(r.character).slice(0,180),dead:r.dead===1?true:r.dead===0?false:null,...(typeof r.slot==="string"&&/^[0-9]{1,20}$/.test(r.slot)?{slot:r.slot}:{}),detail};
       });
       const verifiedAliases=[...new Set(players.map(p=>p.username).filter(n=>n.trim()))].filter(n=>{
         const matches=owner.all(n);
@@ -83,7 +86,12 @@ export function readPlayers(save,ids,liveFile) {
         if(Number.isFinite(h)){p.gameHours=h;p.worldTimeSource="save";}
         const matches=live.filter(x=>x.username===p.username&&x.character===p.character);
         if(p.dead===false&&verifiedAliases.includes(p.username)&&players.filter(x=>x.username===p.username&&x.dead===false).length===1&&matches.length===1){
-          Object.assign(p,extra(matches[0]));
+          const add=extra(matches[0]);
+          if(add.nutrition){
+            add.nutrition={...p.nutrition,...add.nutrition};
+            p.nutritionStatus="live";
+          }
+          Object.assign(p,add);
           if(Number.isFinite(matches[0].hours)){p.gameHours=matches[0].hours;p.worldTimeSource="live";}
           if(Number.isFinite(matches[0].kills))p.gameKills=matches[0].kills;
         }
@@ -109,6 +117,6 @@ export function buildCareer(players) {
   if(!players?.length)return undefined;
   return {privateOnly:true,shared:false,visitors:[],lives:players.map(p=>{
     const d=privateDetail(p.detail);
-    return {...basic(p),...(p.area?{area:p.area,areaAt:p.areaAt,areaLog:p.areaLog}:{}),...(p.dead&&p.diedAt?{detected:p.diedAt}:{}),...(p.dead&&p.deathEvent?{died:new Date(p.deathEvent).toISOString()}:{}),...(p.id?{id:p.id,firstSeen:p.firstSeen,lastSeen:p.lastSeen,archived:p.archived}:{}),...(d?{...d.facts,experimental:true,native253:{xp:d.xp,levels:d.levels}}:{}),...extra(p),...(p.birth?{created:new Date(p.birth).toISOString()}:{}),...(p.zeroAt?{zeroAt:p.zeroAt}:{}),...(p.cause?{cause:p.causeEstimated?p.cause+" (provável)":p.cause}:{}),...(Number.isFinite(p.gameKills)?{kills:p.gameKills,killSource:p.killSource}:{}),...(Number.isFinite(p.gameHours)?{hours:p.gameHours,worldTimeSource:p.worldTimeSource}:{}),...Object.fromEntries(["observed","segments","seenFirst","seenLast"].filter(k=>p[k]!==undefined).map(k=>[k,p[k]]))};
+    return {...basic(p),nutritionStatus:p.nutritionStatus,nutritionAt:p.nutritionAt,weights:p.weights,...(p.area?{area:p.area,areaAt:p.areaAt,areaLog:p.areaLog}:{}),...(p.dead&&p.diedAt?{detected:p.diedAt}:{}),...(p.dead&&p.deathEvent?{died:new Date(p.deathEvent).toISOString()}:{}),...(p.id?{id:p.id,firstSeen:p.firstSeen,lastSeen:p.lastSeen,archived:p.archived}:{}),...(d?{...d.facts,experimental:true,native253:{xp:d.xp,levels:d.levels}}:{}),...extra(p),...(p.birth?{created:new Date(p.birth).toISOString()}:{}),...(p.zeroAt?{zeroAt:p.zeroAt}:{}),...(p.cause?{cause:p.causeEstimated?p.cause+" (provável)":p.cause}:{}),...(Number.isFinite(p.gameKills)?{kills:p.gameKills,killSource:p.killSource}:{}),...(Number.isFinite(p.gameHours)?{hours:p.gameHours,worldTimeSource:p.worldTimeSource}:{}),...Object.fromEntries(["observed","segments","seenFirst","seenLast"].filter(k=>p[k]!==undefined).map(k=>[k,p[k]]))};
   })};
 }
