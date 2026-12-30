@@ -37,7 +37,8 @@ export type Life = {
   online?: boolean;
   portrait?: number;
   hours?: number;
-  worldTimeSource?: "live" | "save";
+  worldTimeSource?: "live" | "save" | "log" | "death";
+  killSource?:string;
   kills?: number;
   survivors?: number;
   sex?: string;
@@ -435,7 +436,7 @@ export function Career({
               [
                 [Clock3, "Tempo de vida no jogo", dur(p.hours)],
                 [Clock3, "Tempo real conectado", durationSeconds(p.observed)],
-                [Skull, "Zumbis abatidos", fmt(p.kills)],
+                [Skull, "Zumbis abatidos", number(p.kills)?fmt(p.kills):"Sem leitura"],
                 [Crosshair, "Sobreviventes abatidos", fmt(p.survivors)],
                 [
                   Flame,
@@ -498,7 +499,8 @@ export function Career({
                   Personagem: p.character,
                   Criação: date(p.created),
                   "Tempo de vida no mundo": dur(p.hours),
-                  "Fonte do tempo no jogo": p.worldTimeSource==="live"?"Leitura do jogo":p.worldTimeSource==="save"?"Último salvamento":"Sem fonte confirmada",
+                  "Fonte dos abates":p.killSource==="death"?"Registro da morte":p.killSource==="log"?"Registro do servidor":p.killSource==="live"?"Leitura do jogo":number(p.kills)?"Último salvamento":"Sem leitura",
+                  "Fonte do tempo no jogo": p.worldTimeSource==="death"?"Registro da morte":p.worldTimeSource==="log"?"Registro do servidor":p.worldTimeSource==="live"?"Leitura do jogo":p.worldTimeSource==="save"?"Último salvamento":"Sem fonte confirmada",
                   ...(own
                     ? {
                         "Primeira conexão registrada": date(p.seenFirst),
