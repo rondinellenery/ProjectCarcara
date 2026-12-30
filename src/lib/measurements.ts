@@ -18,3 +18,12 @@ export function nutrientUnit(label:string): string {
   if(label.toLowerCase().includes("calorias"))return "kcal";
   return "";
 }
+
+// A média usa a duração no mundo do jogo, nunca o relógio da sessão.
+export function dailyZombieAverage(kills?:number|null,hours?:number|null):string {
+  if(typeof kills!=="number"||!Number.isSafeInteger(kills)||kills<0||
+     typeof hours!=="number"||!Number.isFinite(hours)||hours<=0)return "Sem leitura";
+  const rate=kills*24/hours;
+  if(!Number.isFinite(rate))return "Sem leitura";
+  return (rate>0&&rate<0.05?"< 0,1":quantity(rate,"",1))+" por dia de jogo";
+}
