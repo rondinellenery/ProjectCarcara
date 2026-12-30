@@ -309,6 +309,7 @@ test("recupera morte por Steam, conta e período sem transferir os números ao p
  await push("A",true);
  await push("B",false,[evt]);
  const rows=await lives(),old=rows.find(x=>x.character==="A"),next=rows.find(x=>x.character==="B");
+ assert.equal(Date.parse(old.died),evt.at);assert.ok(old.detected>evt.at);assert.equal(next.died,undefined);
  assert.equal(old.hours,1.539);assert.equal(old.kills,17);assert.equal(old.worldTimeSource,"death");
  assert.equal(next.kills,undefined);assert.equal(next.hours,undefined);
 });
@@ -358,9 +359,19 @@ test("auditoria contínua sem --once: zero, perda de leitura, retorno, atraso e 
  assert.equal((await read()).stale,true);
  const stamp=Date.now();
  report=await push([{...p,dead:true}],[{at:stamp,username:"A",hours:2,kills:3,death:true}]);
+ assert.equal(report.rows[0].fields["Data da morte no jogo"].at,stamp);
  assert.equal(report.rows[0].fields[kills].state,"Registro do jogo");
  assert.equal(report.rows[0].fields[kills].at,stamp);
  report=await push([{...p,character:"Outra"}]);
  assert.equal(report.rows.find(r=>!r.archived).fields[kills].state,"Sem leitura");
  assert.equal(report.rows.find(r=>r.archived).fields[kills].at,stamp);
+});
+test("duas mortes possíveis não produzem data inventada",async()=>{
+ const {recordLives,recoverCounters,archive}=await import("./life-archive.mjs");
+ const id="76561198000000919",now=Date.now(),p={username:"L",character:"Lia",dead:false};
+ recordLives(id,[p],now-30000);recordLives(id,[{...p,dead:true}],now);
+ const points=[1000,2000].map(gap=>({username:"L",death:true,at:now-gap,kills:1}));
+ recoverCounters(id,points,now);
+ const [life]=buildCareer(archive(id)).lives;
+ assert.equal(life.died,undefined);assert.equal(life.detected,now);
 });
