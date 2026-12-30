@@ -46,6 +46,7 @@ export type Life = {
   positive?: string[];
   negative?: string[];
   created?: string;
+  zeroAt?: number;
   died?: string;
   cause?: string;
   killer?: string;
@@ -498,7 +499,8 @@ export function Career({
               <Lines
                 items={{
                   Personagem: p.character,
-                  Criação: date(p.created),
+                  Criação: p.created?date(p.created):"Sem evento confirmado",
+                  ...(!p.created&&p.zeroAt?{"Entrada registrada com 0 h de jogo":date(p.zeroAt)}:{}),
                   "Tempo de vida no mundo": dur(p.hours),
                   "Fonte dos abates":p.killSource==="death"?"Registro da morte":p.killSource==="log"?"Registro do servidor":p.killSource==="live"?"Leitura do jogo":number(p.kills)?"Último salvamento":"Sem leitura",
                   "Fonte do tempo no jogo": p.worldTimeSource==="death"?"Registro da morte":p.worldTimeSource==="log"?"Registro do servidor":p.worldTimeSource==="live"?"Leitura do jogo":p.worldTimeSource==="save"?"Último salvamento":"Sem fonte confirmada",
@@ -620,16 +622,16 @@ export function Career({
               <p>
                 {p.nutrition
                   ? "O jogo mantém saldos de nutrientes. Um saldo de −4 representa 4 abaixo da referência zero. Não indica quanto você comeu. A identificação dos nutrientes no salvamento ainda é experimental."
-                  : "Sem amostra nutricional. 0* não representa seu peso ou consumo real."}
+                  : "Nenhuma amostra nutricional confirmada para esta vida."}
               </p>
               <Lines
                 items={{
-                  "Peso (kg)": "0*",
-                  Calorias: "0*",
-                  "Proteínas (g)": "0*",
-                  "Carboidratos (g)": "0*",
-                  "Gorduras (g)": "0*",
-                  "Água ingerida (L)": "0*",
+                  "Peso (kg)": "Sem leitura",
+                  "Calorias (kcal)": "Sem leitura",
+                  "Proteínas (g)": "Sem leitura",
+                  "Carboidratos (g)": "Sem leitura",
+                  "Gorduras (g)": "Sem leitura",
+                  "Água ingerida (L)": "Sem leitura",
                   ...Object.fromEntries(
                     Object.entries(p.nutrition || {}).map(([k, v]) => [
                       k==="Calorias"?"Calorias (kcal)":k,
