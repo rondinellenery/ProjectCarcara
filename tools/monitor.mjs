@@ -1,15 +1,18 @@
+import {createHash} from "node:crypto";
 import { db, cloud } from "./accounts.mjs";
 import { archive } from "./life-archive.mjs";
 import { auditReport, verifyView } from "./sheet-audit.mjs";
 
 function startTables() {
   db.exec(`
+ CREATE TABLE IF NOT EXISTS monitor_scan(sid TEXT PRIMARY KEY, fingerprint TEXT, checked INTEGER, sessions INTEGER, points INTEGER);
  CREATE TABLE IF NOT EXISTS monitor_copy(id TEXT PRIMARY KEY,sid TEXT,body TEXT,timing TEXT);
  CREATE TABLE IF NOT EXISTS monitor_queue(sid TEXT PRIMARY KEY, checked INTEGER, since INTEGER, due INTEGER, attempts INTEGER, recovered INTEGER, reason TEXT);
 `);
 }
 export function startMonitor() {
   db.exec(`
+ CREATE TRIGGER IF NOT EXISTS monitor_drop_scan AFTER DELETE ON bridge_links BEGIN DELETE FROM monitor_scan WHERE sid=OLD.sid; END;
  CREATE TRIGGER IF NOT EXISTS monitor_drop_life AFTER DELETE ON bridge_lives BEGIN
  DELETE FROM monitor_copy WHERE id=OLD.id;
  DELETE FROM bridge_audit WHERE id=OLD.id;
@@ -81,7 +84,7 @@ export function protect(sid) {
   }
   return restored;
 }
-export function review(sid, now, restored = false, ack = false) {
+export function review(sid, now, restored = false, ack = false, scan) {
   const raw = db
     .prepare("SELECT body,received FROM bridge_sheet WHERE sid=?")
     .get(sid);
@@ -116,12 +119,17 @@ export function review(sid, now, restored = false, ack = false) {
         ? "Leitura parcial"
         : "";
   const old = state.get(sid);
+  const fingerprint=createHash("sha256").update(JSON.stringify([raw?.body,issues.map(i=>[i.id,i.pending])])).digest("hex");
+  const prior=db.prepare("SELECT fingerprint FROM monitor_scan WHERE sid=?").get(sid);
+  const complete=scan?.complete===true&&Array.isArray(scan.sessions)&&Array.isArray(scan.points);
+  if(complete)db.prepare("INSERT OR REPLACE INTO monitor_scan VALUES(?,?,?,?,?)").run(sid,fingerprint,now,Math.min(100,scan.sessions.length),Math.min(300,scan.points.length));
+  const paused=reason==="Leitura parcial"&&(complete||prior?.fingerprint===fingerprint);
   const attempts = reason ? (old?.attempts || 0) + (ack ? 1 : 0) : 0;
-  const due = !reason
+  const due = !reason || paused
     ? 0
     : ack
       ? now + Math.min(900000, 30000 * 2 ** Math.min(attempts, 5))
-      : old?.due || now;
+      : (old?.due || now);
   save.run(
     sid,
     now,
@@ -136,7 +144,8 @@ export function monitorStatus(sid) {
   const r = state.get(sid);
   if (!r) return null;
   const { checked, since, due, attempts, recovered, reason } = r;
-  return { checked, since, due, attempts, recovered, reason };
+  const scan=db.prepare("SELECT checked,sessions,points FROM monitor_scan WHERE sid=?").get(sid);
+  return { checked, since, due, attempts, recovered, reason,scan };
 }
 export function pending(sids, now = Date.now()) {
   return sids.filter((sid) => {
