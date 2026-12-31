@@ -33,6 +33,9 @@ export function run(
     if(rpc==="accounts"){
       const active=new Set(db.prepare("SELECT DISTINCT uid FROM sessions WHERE expires>?").all(Date.now()).map(x=>x.uid));
       const roles=all("user_roles");
+      const monitor=new Map();
+      if(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='monitor_queue'").get())
+        for(const {sid,...state} of db.prepare("SELECT * FROM monitor_queue").all())monitor.set(sid,state);
       const links=new Map();
       if(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='bridge_links'").get())
         for(const r of db.prepare("SELECT uid,sid FROM bridge_links").all())links.set(r.uid,r.sid);
@@ -40,7 +43,7 @@ export function run(
         const a=get("access",id)||{},sid=links.get(id);
         return {id,email,...get("profiles",id),card:get("carcara_cards",id),owner:protectedId(id),
           roles:roles.filter(r=>r.user_id===id).map(r=>r.role),active:active.has(id),blocked:!!a.blocked,
-          seen:a.seen||0,logins:a.logins||[],steam:sid?.slice(-4),
+          seen:a.seen||0,logins:a.logins||[],steam:sid?.slice(-4),monitor:monitor.get(sid),
           players:sid?db.prepare("SELECT body FROM bridge_lives WHERE sid=? AND id NOT IN (SELECT id FROM bridge_hidden) ORDER BY lastSeen DESC").all(sid).map(row=>{
             const x=JSON.parse(row.body);return {name:x.character,user:x.username,dead:x.dead};
           }):[]};
