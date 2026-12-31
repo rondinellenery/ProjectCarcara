@@ -27,6 +27,8 @@ export const nutritionKeys={"Weight":"Peso (kg)","Calories":"Calorias","Proteins
 export function extra(p){
  const out={};
  if(p?.sex==="Feminino"||p?.sex==="Masculino")out.sex=p.sex;
+ if(Number.isSafeInteger(p?.survivors)&&p.survivors>=0&&p.survivors<=1e7)out.survivors=p.survivors;
+ if(Number.isFinite(p?.health)&&p.health>=0&&p.health<=100)out.health=p.health;
  const learning=combineLearning(p?.learning);
  if(learning)out.learning=learning;
  if(jobLabels.includes(p?.profession))out.profession=p.profession;
