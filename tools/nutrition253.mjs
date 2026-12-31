@@ -6,7 +6,7 @@ export function readNutrition(bytes,version,user){
  if(typeof user!=="string"||!user.trim()||Buffer.byteLength(user)>128)return {status:"user"};
  const b=Buffer.from(bytes.buffer,bytes.byteOffset,bytes.byteLength);
  const key=Buffer.from("\0\0"+user);key.writeUInt16BE(key.length-2);
- let result,status="user";
+ let offset,result,status="user";
  for(let i=b.indexOf(key,35);i>=0;i=b.indexOf(key,i+1)){
    const pos=i-35;
    if(i+key.length+3>b.length)continue;
@@ -19,7 +19,8 @@ export function readNutrition(bytes,version,user){
    if(!values.every(v=>Number.isFinite(v)&&Math.abs(v)<=20000&&(v===0||Math.abs(v)>1e-20))||values[4]<20||values[4]>300)continue;
    if(result)return {status:"ambiguous"};
    const [cal,protein,fat,carbs,weight]=values.map(v=>Math.round(v*100)/100);
+   offset=pos;
    result={"Peso (kg)":weight,Calorias:cal,"Proteínas (g)":protein,"Gorduras (g)":fat,"Carboidratos (g)":carbs};
  }
- return result?{status:"saved",nutrition:result}:{status};
+ return result?{status:"saved",nutrition:result,offset}:{status};
 }
