@@ -44,6 +44,7 @@ function liveHours(path){
     for(const line of lines){const [k,v,n]=line.split("\t");
       if(k==="P"){current={username:v,character:n};out.push(current);}
       if(k==="recipes"&&current&&/^\d+$/.test(v))(current.learning??={}).known=Number(v);
+      if(k==="sex"&&current)current.sex=v;
       if(k==="profession"&&current)current.profession=occupation(v);
       if(current&&Object.hasOwn(nutritionKeys,k)&&v?.trim()&&Number.isFinite(+v))(current.nutrition??={})[nutritionKeys[k]]=+v;
       if(k==="kills"&&current&&v?.trim()&&Number.isSafeInteger(+v)&&+v>=0&&+v<=1e7)current.kills=+v;
