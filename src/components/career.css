@@ -71,7 +71,9 @@
 .cr-hero {
   background:
     linear-gradient(90deg, #10150ff2, transparent 74%),
-    url(/sertao.webp) center 30% / cover;
+    url(/sertao.webp) left 36% / 158% auto no-repeat;
+  overflow: hidden;
+  isolation: isolate;
   border: 1px solid #59523e;
   position: relative;
   padding: 38px 34px;
@@ -455,7 +457,7 @@
   border-left: 2px solid var(--leaf);
 }
 .cr .cr-hero {
-  background-position: center 14%;
+  background-position: left 36%; background-color:#11170f;
 }
 .cr .cr-actions select,
 .cr .cr-actions input {
@@ -475,3 +477,25 @@
 .cr-learning { list-style: none; padding: 0; margin: 8px 0 0; max-height: 24rem; overflow-y: auto; }
 .cr-learning li { padding: 10px 0; border-bottom: 1px solid var(--line); }
 .cr-learning li:last-child { border: 0; }
+
+.cr-cover {
+  position:absolute; inset:0 0 0 auto; width:34%; pointer-events:none;
+  z-index:-1; overflow:hidden; container-type:size;
+  mask-image:linear-gradient(90deg,transparent,#000 28%);
+}
+.cr-cover i {
+  display:block; position:absolute; width:max(100cqw,100cqh); aspect-ratio:1;
+  left:52%; top:40%; transform:translate(-50%,-40%);
+  background-image:url(/retratos.webp); background-size:200% 200%;
+}
+.cr-cover img {width:100%; height:100%; object-fit:contain; background:#10150f}
+.cr-hero:has(.cr-cover) > div > :is(h2,small,.cr-traits) {max-width:67%}
+.cr-photo select {display:block; margin-top:8px; padding:6px; color:#eee7cf; background:#171c15; border:1px solid #565944}
+.cr-hero > div { min-width:0 }
+@media(max-width:720px){
+  .cr .cr-hero {background-size:cover,auto 100%;background-position:left center,24% center}
+  .cr-cover {width:38%;height:auto;aspect-ratio:1;bottom:auto;mask-image:radial-gradient(ellipse 62% 68% at 56% 39%,black 55%,transparent)}
+  .cr-hero .cr-select {max-width:100%}
+  .cr .cr-hero:has(.cr-cover) > div > :is(h2,small,.cr-traits){max-width:62%}
+  .cr-hero label {max-width:85%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
