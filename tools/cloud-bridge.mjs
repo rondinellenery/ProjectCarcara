@@ -145,7 +145,7 @@ export async function handleBridge(req,send=fetch) {
         const addName=db.prepare("INSERT OR IGNORE INTO bridge_roster(name) VALUES(?)");
         for(const name of payload.roster||[])addName.run(name);
         for(const name of normalized?.names||[])addName.run(name);
-        for(const {sid,players,verifiedAliases,counters,events} of payload.sheets){
+        for(const {sid,players,verifiedAliases,counters,events,recovery} of payload.sheets){
           if(!db.prepare("SELECT 1 FROM bridge_links WHERE sid=?").get(sid))continue;
           ensureArchive(sid);
           const restored=protect(sid);
@@ -156,13 +156,22 @@ export async function handleBridge(req,send=fetch) {
           // Uma falha temporária ou coletor antigo não apaga o último vínculo comprovado.
           if(verifiedAliases)for(const name of verifiedAliases)addName.run(name);
           if(p===null){stopTime(sid);review(sid,now,restored,payload.retry===true);continue;}
-          const presence=normalized?.names&&Number.isFinite(payload.reading?.at)&&verifiedAliases?{names:normalized.names,aliases:verifiedAliases,stamp:payload.reading.at,at:normalized.at}:null;
+          const live=new Map();
+          players.forEach((x,i)=>{
+            if(Number.isSafeInteger(x.liveStamp)&&x.liveStamp<=now+5000&&x.liveStamp>=now-45000&&verifiedAliases?.includes(x.username)&&p[i].character)live.set(p[i],x.liveStamp);
+          });
+          const presence=verifiedAliases&&(normalized?.names||live.size)?{names:normalized?.names||[],aliases:verifiedAliases,stamp:payload.reading?.at,at:normalized?.at,live}:null;
           const before=archive(sid),evidence=new Map();
           const ids=recordLives(sid,p,now,presence);
-          recoverCounters(sid,counters,now,evidence,events);
+          recoverCounters(sid,counters,now,evidence,events,recovery);
           restoreDetails(sid,events,now,evidence);
-          audit(before,archive(sid),p,ids,evidence,now);
-          review(sid,now,restored,payload.retry===true);
+          const after=archive(sid);
+          audit(before,after,p,ids,evidence,now);
+          const filled=after.some(l=>{
+            const b=before.find(v=>v.id===l.id);
+            return b&&["gameHours","gameKills","observed","sex","profession","detail","nutrition","learning","area"].some(k=>b[k]==null&&l[k]!=null);
+          });
+          review(sid,now,restored||filled,payload.retry===true,recovery);
           if(payload.report===true){
             for(const x of archive(sid)){
               receipt.lives++;
