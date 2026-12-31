@@ -43,6 +43,8 @@ const merge=(before,after)=>{
   return {gameKills:fresh?newKills:oldKills,killSource:fresh?(after.gameKills!=null?"live":"save"):before?.killSource,
     ...Object.fromEntries(["causeEstimated","birth","birthConflict","cause","causeConflict","zeroAt","sampleTime"].filter(k=>before?.[k]!=null).map(k=>[k,before[k]])),
     ...(before?.area?{area:before.area,areaAt:before.areaAt,areaLog:before.areaLog}:{}),
+    health:after.health??before?.health,
+    survivors:after.survivors==null?before?.survivors:Math.max(after.survivors,before?.survivors??0),
     sex:after.sex??before?.sex,
     profession:after.profession??before?.profession,
     nutrition:after.nutrition||before?.nutrition||d?.facts?.nutrition?{...old?.facts?.nutrition,...before?.nutrition,...d?.facts?.nutrition,...after.nutrition}:undefined,
@@ -162,15 +164,58 @@ export function visitFriend(uid,target){
   return {nick,shared:true,lives,fields:config.fields};
 }
 
+// Antes da primeira leitura do portal, só aceitamos intervalos delimitados
+// por duas amostras nominais do mod no mesmo Steam e usuário.
+function previousIntervals(r,lives,events,points,now){
+ const p=r.p;
+ if(r.archived||p.dead!==false||!p.character||!Array.isArray(events)||events.length>150)return [];
+ const group=lives.filter(x=>x.p.username===p.username&&x!==r);
+ if(group.some(x=>!x.archived||x.p.character===p.character))return [];
+ const end=Math.min(now,r.firstSeen);
+ const start=Math.max(end-7*86400000,...group.map(x=>x.lastSeen),
+   ...points.filter(x=>x?.username===p.username&&x.death===true&&Number.isSafeInteger(x.at)).map(x=>x.at),
+   ...events.filter(x=>x?.username===p.username&&Number.isSafeInteger(x.at)&&
+     (x.type==="birth"||x.type==="cause"||x.character&&x.character!==p.character)).map(x=>x.at));
+ const times=[...new Set(events.filter(x=>x?.type==="sample"&&x.username===p.username&&
+   x.character===p.character&&Number.isSafeInteger(x.at)&&x.at>start&&x.at<end).map(x=>x.at))].sort((a,b)=>a-b);
+ const spans=[];
+ for(let i=1;i<times.length;i++){
+   const a=times[i-1],b=times[i];
+   if(b-a>65000)continue;
+   if(spans.at(-1)?.[1]===a)spans.at(-1)[1]=b;
+   else spans.push([a,b]);
+ }
+ return spans;
+}
+function recoverPresence(r,spans){
+ if(!spans.length)return;
+ // Só antes do primeiro sinal ao vivo. A chave é a vida, nunca o slot.
+ const t=db.prepare("SELECT * FROM bridge_life_time WHERE id=?").get(r.id);
+ const earlier=spans.filter(([,b])=>!t||b<t.first);
+ if(!earlier.length)return;
+ const first=earlier[0][0],last=earlier.at(-1)[1];
+ const ms=earlier.reduce((n,[a,b])=>n+b-a,0);
+ if(t)db.prepare("UPDATE bridge_life_time SET millis=millis+?,segments=segments+?,first=? WHERE id=?").run(ms,earlier.length,first,r.id);
+ else db.prepare("INSERT INTO bridge_life_time VALUES(?,?,?,?,?,?,0)").run(r.id,ms,earlier.length,first,last,last);
+}
+
 // O registro de jogo pode trazer apenas o usuário do slot.
 // Associe somente quando Steam, usuário e período indicam uma vida única.
-export function recoverCounters(sid,points,now,evidence=new Map()){
- if(!Array.isArray(points)||!points.length||points.length>100)return;
+export function recoverCounters(sid,points=[],now,evidence=new Map(),events=[]){
+ if(!Array.isArray(points)||points.length>100)return;
  const lives=rows(sid).map(r=>({...r,p:parse(r.body)}));
+ const spans=new Map();
+ for(const r of lives){
+   const intervals=previousIntervals(r,lives,events,points,now);
+   spans.set(r.id,intervals);
+   recoverPresence(r,intervals);
+ }
  const changes=new Set();
  for(const x of points){
   if(!x||typeof x.username!=="string"||typeof x.death!=="boolean"||!Number.isSafeInteger(x.at)||x.at>now+5000)continue;
-  const candidates=lives.filter(r=>r.p.username===x.username&&x.at>=r.firstSeen-1000&&x.at<=(r.p.diedAt??r.lastSeen)+1000);
+  const candidates=lives.filter(r=>r.p.username===x.username&&(
+    (x.at>=r.firstSeen-1000&&x.at<=(r.p.diedAt??r.lastSeen)+1000)||
+    (!x.death&&spans.get(r.id).some(([a,b])=>a<=x.at&&x.at<=b))));
   if(candidates.length!==1)continue;
   const r=candidates[0],p=r.p;
   if(x.death&&p.dead!==true&&!r.archived)continue;
