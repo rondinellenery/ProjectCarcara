@@ -42,7 +42,7 @@ function liveHours(path){
     if(lines.shift()!=="CARCARA1"||lines.pop()!=="END")return [];
     const out=[];let current;
     for(const line of lines){const [k,v,n]=line.split("\t");
-      if(k==="P"){current={username:v,character:n};out.push(current);}
+      if(k==="P"){current={username:v,character:n,stamp:Math.trunc(st.mtimeMs)};out.push(current);}
       if(k==="recipes"&&current&&/^\d+$/.test(v))(current.learning??={}).known=Number(v);
       if(current&&["survivors","health"].includes(k)&&v?.trim())current[k]=Number(v);
       if(k==="sex"&&current)current.sex=v;
@@ -73,9 +73,9 @@ export function readPlayers(save,ids,liveFile) {
     const live=liveHours(liveFile);
     return ids.map(sid=>{
       const players=stmt.all(sid).map(r=>{
-      let detail=null;
-      try{detail=privateDetail(decode253(r.bytes,r.worldversion));}catch{}
       const n=readNutrition(r.bytes,r.worldversion,r.username);
+      let detail=null;
+      try{detail=privateDetail(decode253(r.bytes,r.worldversion,n.offset));}catch{}
       const saved=n.nutrition??detail?.facts?.nutrition;
       const area=[r.x,r.y].every(v=>Number.isFinite(v)&&v>0&&v<151000)?[r.x,r.y].map(v=>Math.floor(v/1000)*1000+500):null;
       return {nutritionStatus:saved?"saved":n.status,...(saved?{nutrition:saved}:{}),...(area?{area}:{}),username:String(r.username||"").slice(0,120),character:r.character==null?null:String(r.character).slice(0,180),dead:r.dead===1?true:r.dead===0?false:null,...(typeof r.slot==="string"&&/^[0-9]{1,20}$/.test(r.slot)?{slot:r.slot}:{}),detail};
@@ -90,6 +90,7 @@ export function readPlayers(save,ids,liveFile) {
         const matches=live.filter(x=>x.username===p.username&&x.character===p.character);
         if(p.dead===false&&verifiedAliases.includes(p.username)&&players.filter(x=>x.username===p.username&&x.dead===false).length===1&&matches.length===1){
           const add=extra(matches[0]);
+          p.liveStamp=matches[0].stamp;
           if(add.nutrition){
             add.nutrition={...p.nutrition,...add.nutrition};
             p.nutritionStatus="live";
