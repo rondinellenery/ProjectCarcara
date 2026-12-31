@@ -1,3 +1,4 @@
+import {startMonitor,protect,review,monitorStatus,pending} from "./monitor.mjs";
 import {worldImage} from "./world-image.mjs";
 import {extra} from "./character-fields.mjs";
 import {restoreDetails} from "./restore-details.mjs";
@@ -30,6 +31,7 @@ CREATE TABLE IF NOT EXISTS bridge_flow(state TEXT PRIMARY KEY,browser TEXT NOT N
 CREATE TABLE IF NOT EXISTS bridge_notes(id INTEGER PRIMARY KEY,uid TEXT NOT NULL,body TEXT NOT NULL,at INTEGER NOT NULL,actor TEXT);
 `);
 
+startMonitor();
 function normalizedReading(r, now) {
   if (r===null) return null;
   if (!r||!Number.isSafeInteger(r.players)||!Number.isSafeInteger(r.max)||r.players<0||r.max<1||r.max>500||r.players>r.max||!Number.isFinite(r.at)||r.at>now+5000||now-r.at>=maxAge) return null;
@@ -68,7 +70,7 @@ function sheet(uid) {
   const visibleNames=new Set(lives.map(p=>JSON.stringify([p.username,p.character])));
   const hiddenNames=new Set(hiddenPlayers.map(p=>JSON.stringify([p.username,p.character])));
   const history=db.prepare("SELECT body,at FROM bridge_history WHERE sid=? ORDER BY id DESC LIMIT 30").all(link.sid).map(r=>({at:r.at,players:JSON.parse(r.body).filter(p=>{const k=JSON.stringify([p.username,p.character]);return !hiddenNames.has(k)||visibleNames.has(k);})}));
-  return {syncAudit:auditReport(lives,r?.received,!!r&&r.body!=="null",!!status),journal,ending:link.sid.slice(-4),created:link.created,players,history,career,hiddenPlayers,sharing:sharing(uid),diagnostic:[
+  return {syncAudit:{...auditReport(lives,r?.received,!!r&&r.body!=="null",!!status),monitor:monitorStatus(link.sid)},journal,ending:link.sid.slice(-4),created:link.created,players,history,career,hiddenPlayers,sharing:sharing(uid),diagnostic:[
     status?"Servidor conectado ao coletor.":"Aguardando leitura recente do coletor.",
     players===null?"Aguardando leitura do salvamento para esta Steam.":players.length+" personagem(ns) preservado(s) no histórico desta Steam.",
     career ? career.lives.filter(p=>p.native253).length+" personagem(ns) com leitura experimental de XP e níveis do salvamento 253. Outros dados dependem da leitura disponível." : "Aguardando leitura detalhada compatível do salvamento. Ficha básica disponível.",
@@ -104,10 +106,14 @@ export async function handleBridge(req,send=fetch) {
       if(!secret||!/^([a-f0-9]{64})$/i.test(secret))return json({error:"Coletor não configurado."},503);
       if(!eqToken(req.headers.get("authorization"),"Bearer "+secret))return json({},403);
       if(req.method==="GET"){
+        if(url.searchParams.get("monitor")==="1"){
+          const row=db.prepare("SELECT 1 FROM monitor_queue m JOIN bridge_links b ON b.sid=m.sid WHERE due>0 AND due<=? LIMIT 1").get(Date.now());
+          return json({retry:!!row});
+        }
         const after=url.searchParams.get("after")||"";
         if(after&&!sidValid(after))return json({},400);
         const sids=db.prepare("SELECT sid FROM bridge_links WHERE sid>? ORDER BY sid LIMIT 50").all(after).map(r=>r.sid);
-        return json({sids,next:sids.length===50?sids.at(-1):null});
+        return json({sids,retry:pending(sids),next:sids.length===50?sids.at(-1):null});
       }
       if(req.method!=="POST")return json({},405);
       if(!req.headers.get("content-type")?.startsWith("application/json"))return json({},415);
@@ -142,19 +148,21 @@ export async function handleBridge(req,send=fetch) {
         for(const {sid,players,verifiedAliases,counters,events} of payload.sheets){
           if(!db.prepare("SELECT 1 FROM bridge_links WHERE sid=?").get(sid))continue;
           ensureArchive(sid);
+          const restored=protect(sid);
           const p=players===null?null:players.map(x=>({...basic(x),...extra(x),...(["version","empty","user","layout","range","ambiguous","saved","live"].includes(x.nutritionStatus)?{nutritionStatus:x.nutritionStatus}:{}),...(Array.isArray(x.area)&&x.area.length===2&&x.area.every(v=>Number.isSafeInteger(v)&&v>=500&&v<=150500&&v%1000===500)?{area:x.area}:{}),...(Number.isSafeInteger(x.gameKills)&&x.gameKills>=0&&x.gameKills<=1e7?{gameKills:x.gameKills}:{}),detail:privateDetail(x.detail),...(Number.isFinite(x.gameHours)&&x.gameHours>=0&&x.gameHours<=1e6&&["live","save"].includes(x.worldTimeSource)?{gameHours:x.gameHours,worldTimeSource:x.worldTimeSource}:{})}));
           const raw=JSON.stringify(p);
           db.prepare("INSERT OR REPLACE INTO bridge_sheet VALUES(?,?,?)").run(sid,raw,now);
           if(verifiedAliases)db.prepare("INSERT OR REPLACE INTO bridge_aliases VALUES(?,?,?)").run(sid,JSON.stringify([...new Set(verifiedAliases)]),now);
           // Uma falha temporária ou coletor antigo não apaga o último vínculo comprovado.
           if(verifiedAliases)for(const name of verifiedAliases)addName.run(name);
-          if(p===null){stopTime(sid);continue;}
+          if(p===null){stopTime(sid);review(sid,now,restored,payload.retry===true);continue;}
           const presence=normalized?.names&&Number.isFinite(payload.reading?.at)&&verifiedAliases?{names:normalized.names,aliases:verifiedAliases,stamp:payload.reading.at,at:normalized.at}:null;
           const before=archive(sid),evidence=new Map();
           const ids=recordLives(sid,p,now,presence);
-          recoverCounters(sid,counters,now,evidence);
+          recoverCounters(sid,counters,now,evidence,events);
           restoreDetails(sid,events,now,evidence);
           audit(before,archive(sid),p,ids,evidence,now);
+          review(sid,now,restored,payload.retry===true);
           if(payload.report===true){
             for(const x of archive(sid)){
               receipt.lives++;
@@ -178,7 +186,8 @@ export async function handleBridge(req,send=fetch) {
         }
         db.exec("COMMIT");
       }catch(e){db.exec("ROLLBACK");throw e;}
-      return json(payload.report===true?{ok:true,receipt}:{ok:true});
+      const partial=payload.sheets.some(s=>monitorStatus(s.sid)?.reason);
+      return json({ok:true,partial,...(payload.report===true?{receipt}:{})});
     }
     const user=who({headers:Object.fromEntries(req.headers.entries())});
     if(!user)return json({},403);
