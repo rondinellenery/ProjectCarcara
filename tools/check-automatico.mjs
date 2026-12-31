@@ -32,3 +32,36 @@ test('coletor em espera, falha de rede, envio, parada e retorno do jogo',async t
  assert.match(states[2],/Envio confirmado/);assert.match(states[3],/Portal avisado/);assert.match(states[4],/Envio confirmado/);
  assert.deepEqual(calls,[[1,'POST'],[2,'POST'],[2,'GET'],[3,'POST'],[3,'GET'],[4,'POST'],[4,'GET']]);
 });
+
+test('sem UDP envia SQLite na partida, repete falha e detecta novo personagem no WAL',async t=>{
+ const {DatabaseSync}=await import('node:sqlite');
+ const dir=mkdtempSync(join(tmpdir(),'carcara-db-')),save=join(dir,'players.db');
+ const db=new DatabaseSync(save),sid="76561198000000001";
+ const env=process.env,args=process.argv;
+ t.after(()=>{db.close();process.env=env;process.argv=args;rmSync(dir,{recursive:true,force:true});});
+ mkdirSync(join(dir,'Carcara-Coletor'));
+ db.exec("PRAGMA journal_mode=WAL;CREATE TABLE networkPlayers(steamid TEXT,username TEXT,name TEXT,isDead INTEGER)");
+ db.prepare("INSERT INTO networkPlayers VALUES(?,?,?,0)").run(sid,"slot","Anterior");
+ process.env={...env,LOCALAPPDATA:dir,CARCARA_PLAYERS_DB:save,CARCARA_QUERY_PORT:"52500",CARCARA_PUBLIC_ORIGIN:"https://test.invalid",CARCARA_COLLECTOR_TOKEN:"a".repeat(64)};
+ process.argv=["node","collector","--automatico"];
+ let cycle=0;const calls=[];
+ t.mock.method(globalThis,"fetch",async (_,req)=>{
+   if(req.method==="GET")return Response.json({sids:[sid],next:null});
+   const b=JSON.parse(req.body);
+   assert.equal(b.reading,null);
+   if(b.sheets.length){
+     calls.push([cycle,b.sheets[0].players[0].character]);
+     if(!cycle)throw Error("offline");
+   }
+   return Response.json({ok:true});
+ });
+ const timer=globalThis.setTimeout;
+ t.mock.method(globalThis,"setTimeout",(cb,ms,...rest)=>{
+   if(ms!==15000)return timer(cb,ms===2200?10:ms,...rest);
+   if(++cycle===5)throw Error("end-test");
+   if(cycle===3)db.exec("UPDATE networkPlayers SET name='Nova vida'");
+   return timer(cb,0);
+ });
+ await assert.rejects(import("./collector-cloud.mjs?offline"),/end-test/);
+ assert.deepEqual(calls,[[0,"Anterior"],[1,"Anterior"],[3,"Nova vida"]]);
+});
