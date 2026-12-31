@@ -1,7 +1,7 @@
 import { dailyZombieAverage, durationSeconds, gameDuration, quantity, nutrientUnit } from "@/lib/measurements";
 import { Region } from "./Region";
 import { Progress, progress } from "./Progress";
-import { Portrait } from "./Portrait";
+import { Portrait, HeroPortrait } from "./Portrait";
 import React, { useState, useEffect } from "react";
 import {
   Skull,
@@ -373,6 +373,7 @@ export function Career({
       {p ? (
         <>
           <div className="cr-hero">
+            <HeroPortrait key={user.id+":"+ident(p)} storage={own && !demo ? "carcara:foto:"+uid+":"+ident(p) : undefined} sex={p.sex} name={p.character} demo={demo ? p.portrait : undefined} />
             <div>
               <small>
                 <span className={p.dead ? "fallen" : ""}>{tag(p)}</span>　
@@ -404,7 +405,7 @@ export function Career({
                 ))}
               </div>
             </div>
-            <label>{demo ? "Arte ilustrativa • não é uma captura" : "Ilustração do portal"}</label>
+
           </div>
           <div className="cr-kpis">
             {(
