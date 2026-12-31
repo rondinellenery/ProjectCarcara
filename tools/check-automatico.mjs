@@ -46,11 +46,11 @@ test('sem UDP envia SQLite na partida, repete falha e detecta novo personagem no
  process.argv=["node","collector","--automatico"];
  let cycle=0;const calls=[];
  t.mock.method(globalThis,"fetch",async (_,req)=>{
-   if(req.method==="GET")return Response.json({sids:[sid],next:null});
+   if(req.method==="GET")return Response.json({sids:[sid],next:null,retry:cycle===2?(_.includes("?monitor=1")?true:[sid]):false});
    const b=JSON.parse(req.body);
    assert.equal(b.reading,null);
    if(b.sheets.length){
-     calls.push([cycle,b.sheets[0].players[0].character]);
+     calls.push([cycle,b.sheets[0].players[0].character,b.retry]);
      if(!cycle)throw Error("offline");
    }
    return Response.json({ok:true});
@@ -63,5 +63,5 @@ test('sem UDP envia SQLite na partida, repete falha e detecta novo personagem no
    return timer(cb,0);
  });
  await assert.rejects(import("./collector-cloud.mjs?offline"),/end-test/);
- assert.deepEqual(calls,[[0,"Anterior"],[1,"Anterior"],[3,"Nova vida"]]);
+ assert.deepEqual(calls,[[0,"Anterior",false],[1,"Anterior",false],[2,"Anterior",true],[3,"Nova vida",false]]);
 });
