@@ -3,7 +3,22 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
+import {Socket} from 'node:dgram';
+
+// Estes cenários usam apenas a sessão temporária ou o SQLite de teste.
+// Intercepte antes de conectar, mesmo com o jogo real aberto no Windows.
+function isolateUDP(t){
+ let intercepted=false;
+ t.mock.method(Socket.prototype,'connect',function(){
+   intercepted=true;
+   queueMicrotask(()=>this.emit('error',new Error('UDP indisponível no cenário de teste')));
+   return this;
+ });
+ t.after(()=>assert.ok(intercepted,'A consulta UDP deveria passar pela simulação'));
+}
+
 test('coletor em espera, falha de rede, envio, parada e retorno do jogo',async t=>{
+ isolateUDP(t);
  const dir=mkdtempSync(join(tmpdir(),'carcara-'));
  const session=join(dir,'CarcarasDoSertao70','portal-session.json');
  const state=join(dir,'Carcara-Coletor','estado.txt');
@@ -20,7 +35,7 @@ test('coletor em espera, falha de rede, envio, parada e retorno do jogo',async t
  });
  const timer=globalThis.setTimeout;
  t.mock.method(globalThis,'setTimeout',(cb,ms,...rest)=>{
-   if(ms!==15000)return timer(cb,ms===2200?30:ms,...rest);
+   if(ms!==15000)return timer(cb,ms,...rest);
    states.push(readFileSync(state,'utf8'));
    if(++cycle===5)throw Error('end-test');
    if(cycle===3)rmSync(session);
@@ -34,6 +49,7 @@ test('coletor em espera, falha de rede, envio, parada e retorno do jogo',async t
 });
 
 test('sem UDP envia SQLite na partida, repete falha e detecta novo personagem no WAL',async t=>{
+ isolateUDP(t);
  const {DatabaseSync}=await import('node:sqlite');
  const dir=mkdtempSync(join(tmpdir(),'carcara-db-')),save=join(dir,'players.db');
  const db=new DatabaseSync(save),sid="76561198000000001";
@@ -57,7 +73,7 @@ test('sem UDP envia SQLite na partida, repete falha e detecta novo personagem no
  });
  const timer=globalThis.setTimeout;
  t.mock.method(globalThis,"setTimeout",(cb,ms,...rest)=>{
-   if(ms!==15000)return timer(cb,ms===2200?10:ms,...rest);
+   if(ms!==15000)return timer(cb,ms,...rest);
    if(++cycle===5)throw Error("end-test");
    if(cycle===3)db.exec("UPDATE networkPlayers SET name='Nova vida'");
    return timer(cb,0);
