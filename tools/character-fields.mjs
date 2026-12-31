@@ -26,6 +26,7 @@ export function savedJob(bytes){
 export const nutritionKeys={"Weight":"Peso (kg)","Calories":"Calorias","Proteins":"Proteínas (g)","Lipids":"Gorduras (g)","Carbohydrates":"Carboidratos (g)"};
 export function extra(p){
  const out={};
+ if(p?.sex==="Feminino"||p?.sex==="Masculino")out.sex=p.sex;
  const learning=combineLearning(p?.learning);
  if(learning)out.learning=learning;
  if(jobLabels.includes(p?.profession))out.profession=p.profession;
