@@ -95,7 +95,8 @@ export function recordLives(sid,players,at,presence){
     if(match)db.prepare("UPDATE bridge_lives SET slot=?,body=?,lastSeen=?,archived=0 WHERE id=?").run(k,body,Math.max(at,match.lastSeen),id);
     else db.prepare("INSERT INTO bridge_lives VALUES(?,?,?,?,?,?,0)").run(id,sid,k,body,at,at);
     used.add(id);
-    observeLife(id,p,players,presence);
+    const live=presence?.live?.get(p);
+    observeLife(id,p,players,live&&!presence.names.includes(p.username)?{...presence,stamp:live,at:live,names:[p.username]}:presence);
   }
   for(const r of active)if(!used.has(r.id)){db.prepare("UPDATE bridge_lives SET archived=1 WHERE id=?").run(r.id);close(r.id);}
   return [...used];
@@ -187,10 +188,44 @@ function previousIntervals(r,lives,events,points,now){
  }
  return spans;
 }
+// Uma entrada sem saída ou sem identidade confirmada não mede uma sessão.
+function logIntervals(r,lives,events,points,now,sessions){
+ const p=r.p;
+ if(!p.character||r.archived||p.dead!==false)return [];
+ const others=lives.filter(q=>q!==r&&q.p.username===p.username);
+ if(others.some(q=>!q.archived))return [];
+ const boundary=Math.max(r.firstSeen-7*86400000,...others.map(q=>q.lastSeen),
+   ...points.filter(x=>x?.username===p.username&&x.death&&Number.isSafeInteger(x.at)).map(x=>x.at));
+ return sessions.filter(s=>{
+   if(!s||s.username!==p.username||!Number.isSafeInteger(s.from)||!Number.isSafeInteger(s.to)||
+      s.to<=s.from||s.to-s.from>86400000||s.from<=boundary||s.to>Math.min(now,r.lastSeen+1000))return false;
+   if(s.character&&s.character!==p.character)return false;
+   const inside=events.filter(e=>e?.username===p.username&&e.at>=s.from&&e.at<=s.to);
+   if(inside.some(e=>e.type==="cause"||e.type==="birth"&&e.at>s.from+1000||e.character&&e.character!==p.character))return false;
+   if(s.from>=r.firstSeen)return true;
+   if(others.some(q=>q.p.character===p.character))return false;
+   return s.character===p.character||inside.some(e=>e.character===p.character&&e.type==="sample");
+ }).map(s=>[s.from,s.to]);
+}
+function unionSpans(intervals){
+ const out=[];
+ for(const [a,b] of intervals.sort((x,y)=>x[0]-y[0])){
+  const last=out.at(-1);
+  if(last&&last[1]>=a)last[1]=Math.max(last[1],b);
+  else out.push([a,b]);
+ }
+ return out;
+}
+
 function recoverPresence(r,spans){
  if(!spans.length)return;
  // Só antes do primeiro sinal ao vivo. A chave é a vida, nunca o slot.
  const t=db.prepare("SELECT * FROM bridge_life_time WHERE id=?").get(r.id);
+ const later=t?spans.filter(([a])=>a>t.last):[];
+ if(later.length&&!t.active){
+  const last=later.at(-1)[1];
+  db.prepare("UPDATE bridge_life_time SET millis=millis+?,segments=segments+?,last=?,sample=? WHERE id=?").run(later.reduce((n,[a,b])=>n+b-a,0),later.length,last,last,r.id);
+ }
  const earlier=spans.filter(([,b])=>!t||b<t.first);
  if(!earlier.length)return;
  const first=earlier[0][0],last=earlier.at(-1)[1];
@@ -201,12 +236,15 @@ function recoverPresence(r,spans){
 
 // O registro de jogo pode trazer apenas o usuário do slot.
 // Associe somente quando Steam, usuário e período indicam uma vida única.
-export function recoverCounters(sid,points=[],now,evidence=new Map(),events=[]){
+export function recoverCounters(sid,points=[],now,evidence=new Map(),events=[],recovery){
  if(!Array.isArray(points)||points.length>100)return;
+ if(!Array.isArray(events)||events.length>150)events=[];
+ const sessions=Array.isArray(recovery?.sessions)?recovery.sessions.slice(0,100):[];
+ if(Array.isArray(recovery?.points))points=[...points,...recovery.points.slice(0,300)];
  const lives=rows(sid).map(r=>({...r,p:parse(r.body)}));
  const spans=new Map();
  for(const r of lives){
-   const intervals=previousIntervals(r,lives,events,points,now);
+   const intervals=unionSpans([...previousIntervals(r,lives,events,points,now),...logIntervals(r,lives,events,points,now,sessions)]);
    spans.set(r.id,intervals);
    recoverPresence(r,intervals);
  }
