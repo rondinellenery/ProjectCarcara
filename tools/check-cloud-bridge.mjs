@@ -583,7 +583,76 @@ test("monitor: cópia por vida, restauração, regressão, fila e isolamento ap�
  sweep();
  const next=(await get()).career.lives.find(x=>x.character==="B");
  assert.equal(next.kills,undefined);assert.equal(next.profession,undefined);
+ const b={username:"slot",character:"B",dead:false,slot:"1"};
+ const scan={complete:true,sessions:[],points:[]};
+ assert.equal((await post("/api/coleta",{retry:true,reading:null,sheets:[{sid,players:[b],recovery:scan}]},{authorization:"Bearer "+token})).status,200);
+ sweep();
+ assert.ok(monitorStatus(sid).scan.checked);
+ assert.equal(monitorStatus(sid).due,0);
+ assert.equal((await send({...b,health:77})).status,200);
+ assert.ok(monitorStatus(sid).due>0);
  await player(u,{action:"unlink"});
  assert.equal(monitorStatus(sid),null);
  assert.equal(db.prepare("SELECT count(*) n FROM monitor_copy WHERE sid=?").get(sid).n,0);
+});
+
+test("recupera contadores deslocados apenas com marcador, equipamento e usuário validados",async()=>{
+ const {decode253}=await import("./skills253.mjs");
+ const {readNutrition}=await import("./nutrition253.mjs");
+ const xp=Buffer.from("000000040009537072696e74696e674296000000074669746e6573734783d6000003417865429600000008537472656e6774684783d600000000040009537072696e74696e670000000100074669746e657373000000060003417865000000010008537472656e67746800000006","hex");
+ const tail=Buffer.alloc(212);
+ tail.fill(255,4,12);tail.writeDoubleBE(2.75,108);tail.writeInt32BE(0,116);
+ tail[120]=1;tail.writeUInt16BE(9,121);tail.write("base:belt",123);
+ const pos=142;tail.writeFloatBE(72,pos+16);
+ for(const n of [23,27,31])tail.writeFloatBE(1,pos+n);
+ tail.writeUInt16BE(5,pos+35);tail.write("slot2",pos+37);
+ const bytes=Buffer.concat([xp,Buffer.alloc(16,7),tail]);
+ const anchor=readNutrition(bytes,253,"slot2").offset;
+ assert.equal(decode253(bytes,253)?.facts?.hours,undefined);
+ const good=decode253(bytes,253,anchor);
+ assert.equal(good.facts.hours,2.75);assert.equal(good.facts.kills,0);
+ assert.equal(decode253(bytes,253,anchor-1)?.facts?.hours,undefined);
+ assert.equal(decode253(bytes,253,readNutrition(bytes,253,"outro").offset)?.facts?.hours,undefined);
+ bytes[xp.length+16+120]=9;
+ assert.equal(decode253(bytes,253,anchor)?.facts?.hours,undefined);
+});
+
+test("revisão lê sessões encerradas e logs de perks, rejeita outra vida e evita recontagem",async()=>{
+ const {recoverLogs}=await import("./life-counters.mjs");
+ const {writeFileSync,mkdirSync}=await import("node:fs");
+ const {recordLives,recoverCounters,archive}=await import("./life-archive.mjs");
+ const dir2=join(dir,"revisao");mkdirSync(dir2);
+ const id="76561198000009553", t=new Date(2025,1,2,12,0,0).getTime();
+ const lines=["[02-02-25 12:00:00.100] ["+id+"][slot][Nova][fully-connected]","[02-02-25 12:02:00.100] ["+id+"][slot][Nova][disconnected]"];
+ writeFileSync(join(dir2,"teste_user.txt"),[...lines,...lines].join("\n"));
+ writeFileSync(join(dir2,"teste_perklog.txt"),'[02-02-25 12:01:20.100] '+id+' "slot" disconnected stats={"hoursSurvived":1.25,"zombieKills":9}');
+ const a={character:"Anterior",username:"slot",slot:"1",dead:false};
+ recordLives(id,[a],t-600000);
+ recordLives(id,[{...a,character:"Nova"}],t+300000);
+ const rec=recoverLogs(dir2,[id],t+360000).get(id);
+ assert.equal(rec.sessions.length,1);
+ recoverCounters(id,[],t+360000,new Map(),[],{...rec,sessions:rec.sessions.map(x=>({...x,character:"Anterior"}))});
+ assert.equal(archive(id)[0].observed,undefined);
+ assert.equal(archive(id)[0].gameHours,undefined);
+ for(let i=0;i<2;i++){
+   recoverCounters(id,[],t+360000,new Map(),[],rec);
+   const [p,old]=archive(id);
+   assert.equal(p.observed,120);assert.equal(p.gameHours,1.25);assert.equal(p.gameKills,9);
+   assert.equal(old.gameKills,undefined);
+ }
+});
+
+test("amostras Lua verificadas medem conexão sem nomes UDP; mesma amostra não soma tempo",async()=>{
+ const u=session("live-sample"),sid="76561198000009654",now=Date.now();
+ db.prepare("INSERT INTO bridge_links VALUES(?,?,?)").run(u.id,sid,now);
+ const push=async stamp=>{
+   const p={username:"teste",character:"Vida",dead:false,liveStamp:stamp};
+   const r=await post("/api/coleta",{reading:null,sheets:[{sid,players:[p],verifiedAliases:["teste"]}]},{authorization:"Bearer "+token});
+   assert.equal(r.status,200);
+   return (await (await player(u,{action:"read"})).json()).career.lives[0].observed;
+ };
+ assert.equal(await push(now-90000),undefined);
+ assert.equal(await push(now-20000),0);
+ assert.equal(await push(now-20000),0);
+ assert.equal(await push(now-5000),15);
 });
