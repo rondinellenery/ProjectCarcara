@@ -1,7 +1,7 @@
 import {renderWorld} from "./world-grid.mjs";
 import {statSync} from "node:fs";
 import {details} from "./character-events.mjs";
-import {counters} from "./life-counters.mjs";
+import {counters,recoverLogs,logStamp} from "./life-counters.mjs";
 // Envia telemetria e fichas privadas de SteamIDs já verificados no portal.
 import { createSocket } from "node:dgram";
 import { readPlayers, readRoster } from "./cloud-career.mjs";
@@ -63,6 +63,7 @@ function envelope(reading,sheets){
   return {reading,readingAgeMs:reading?Math.max(0,Math.floor(delta)):null,sheets};
 }
 const automatic=process.argv.includes("--automatico");
+let lastDeep=0,lastSource="";
 let hadReading=false,lastSentSave="",nextPoll=0;
 function saveStamp(){
   const main=statSync(save,{throwIfNoEntry:false});
@@ -94,7 +95,10 @@ async function tick(){
   if(reading&&(Date.now()-reading.at>=45000||reading.at>Date.now()+5000))reading=null;
   // A ficha vem do SQLite. O sinal UDP serve apenas para confirmar presença.
   const stamp=automatic?saveStamp():"";
-  if(automatic&&!reading&&!hadReading&&(!stamp||stamp===lastSentSave)){
+  const inspect=stamp&&(!lastDeep||Date.now()-lastDeep>=60000);
+  const source=inspect?[stamp,logStamp(join(root,"Dados-Principal","Logs")),...["carcara-vidas.tsv","carcara-observado.txt"].map(name=>statSync(join(root,"Dados-Principal","Lua",name),{throwIfNoEntry:false})?.mtimeMs)].join(":"):lastSource;
+  const rescan=inspect&&source!==lastSource;
+  if(!rescan&&automatic&&!reading&&!hadReading&&(!stamp||stamp===lastSentSave)){
     let requested=false;
     if(stamp&&Date.now()>=nextPoll){
       nextPoll=Date.now()+60000;
@@ -119,7 +123,10 @@ async function tick(){
     const requested=new Set(Array.isArray(list.retry)?list.retry:[]);
     const ordered=[...list.sids].sort((a,b)=>Number(requested.has(b))-Number(requested.has(a)));
     const data=readPlayers(save,ordered,join(root,"Dados-Principal","Lua","carcara-observado.txt"));
+    const retries=ordered.filter(id=>requested.has(id)||once||rescan);
+    const recovered=retries.length?recoverLogs(join(root,"Dados-Principal","Logs"),retries):new Map();
     for(const sheet of data){
+      if(recovered.has(sheet.sid))sheet.recovery=recovered.get(sheet.sid);
       for(const p of sheet.players||[])nutritionStats[p.nutritionStatus]=(nutritionStats[p.nutritionStatus]||0)+1;
       areas+=sheet.players?.filter(p=>p.area).length||0;
       sheet.counters=logs.bySteam.get(sheet.sid)||[];
@@ -155,6 +162,7 @@ async function tick(){
   if(once||reading&&count>0)await sendMap();
   if(automatic&&missing)throw Error("Banco indisponivel. Nova tentativa automatica.");
   hadReading=!!reading;
+  if(rescan&&count){lastDeep=Date.now();lastSource=source;}
   if(automatic&&count)lastSentSave=stamp;
   if(partial)status("Envio parcial em "+partial+" conta(s). Revisao automatica pendente.");
   else if(!reading)status("Servidor sem leitura. Portal avisado. "+(count?"Fichas enviadas sem sinal ao vivo.":"Nenhuma Steam vinculada."));
