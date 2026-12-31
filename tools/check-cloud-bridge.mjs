@@ -351,7 +351,7 @@ test("auditoria contínua sem --once: zero, perda de leitura, retorno, atraso e 
  const full={...p,nutrition:{"Peso (kg)":80,"Proteínas (g)":0,"Carboidratos (g)":0,"Gorduras (g)":0,Calorias:0},gameHours:1,worldTimeSource:"save",gameKills:0,detail:{xp:{"Força":10,"Condicionamento":0},levels:{"Força":1}}};
  const kills="Zumbis abatidos";
  let report=await push([full]);
- assert.deepEqual(report.rows[0].pending,[]);
+ assert.deepEqual(report.rows[0].pending,["Região aproximada","Sexo","Tempo conectado","Profissão","Saúde"]);
  assert.equal(report.rows[0].fields[kills].state,"Atualizado");
  assert.equal(report.rows[0].fields["XP · Condicionamento"].state,"Atualizado");
  report=await push([full]);
@@ -362,7 +362,7 @@ test("auditoria contínua sem --once: zero, perda de leitura, retorno, atraso e 
  assert.equal(report.rows[0].fields[kills].at,at);
  assert.equal(report.rows[0].fields[kills].state,"Preservado");
  assert.equal((await push(null)).available,false);
- assert.deepEqual((await push([full])).rows[0].pending,[]);
+ assert.deepEqual((await push([full])).rows[0].pending,["Região aproximada","Sexo","Tempo conectado","Profissão","Saúde"]);
  db.prepare("UPDATE bridge_sheet SET received=1 WHERE sid=?").run(id);
  assert.equal((await read()).stale,true);
  const stamp=Date.now();
@@ -532,4 +532,58 @@ test("aprendizado por vida, reenvio, queda de XP e nova vida no mesmo slot",asyn
  assert.deepEqual(end.gains,{"Força":4});assert.deepEqual(end.learning,first.learning);
  const next=await push(80);
  assert.equal(next.learning,undefined);assert.equal(next.gains,undefined);
+});
+
+test("monitor: recuperação anterior à primeira coleta exige amostras nominais e não soma períodos repetidos",async()=>{
+ const u=session("replay"),sid="76561198000009122",now=Date.now(),username="slot";
+ db.prepare("INSERT INTO bridge_links VALUES(?,?,?)").run(u.id,sid,now);
+ const p={username,character:"Nova",dead:false,slot:"1"};
+ const push=async(events,counters)=>{
+   const r=await post("/api/coleta",{reading:null,sheets:[{sid,players:[p],events,counters}]},{authorization:"Bearer "+token});
+   assert.equal(r.status,200);
+   return (await (await player(u,{action:"read"})).json()).career.lives[0];
+ };
+ const samples=[-240000,-180000,-90000,-30000].map(n=>({username,character:"Nova",at:now+n,type:"sample",profession:"Médico"}));
+ const point={username,at:now-60000,hours:1.5,kills:0,death:false};
+ const previous={...point,hours:12,kills:95,at:now-140000};
+ assert.equal((await push([], [point])).hours,undefined);
+ assert.equal((await push(samples.map(e=>({...e,character:"Outra"})),[point])).hours,undefined);
+ for(let i=0;i<2;i++){
+  const v=await push(samples,[previous,point]);
+  assert.equal(v.observed,120);assert.equal(v.segments,2);
+  assert.equal(v.hours,1.5);assert.equal(v.kills,0);
+ }
+});
+
+test("monitor: cópia por vida, restauração, regressão, fila e isolamento após troca",async()=>{
+ const {sweep,pending,monitorStatus}=await import("./monitor.mjs");
+ const u=session("monitor"),sid="76561198000009123",now=Date.now();
+ db.prepare("INSERT INTO bridge_links VALUES(?,?,?)").run(u.id,sid,now);
+ const p={username:"slot",character:"A",slot:"1",dead:false,gameKills:4,gameHours:1.5,worldTimeSource:"save",
+   sex:"Feminino",profession:"Médico",health:87,survivors:0,learning:{reading:["Revista"]},area:[1500,3500],
+   nutrition:{"Peso (kg)":82},detail:{xp:{"Força":10,"Condicionamento":0},levels:{"Força":1}}};
+ const send=async(p,retry=false)=>post("/api/coleta",{retry,reading:null,sheets:[{sid,players:[p]}]},{authorization:"Bearer "+token});
+ const get=async()=> (await (await player(u,{action:"read"})).json());
+ assert.equal((await send(p)).status,200);
+ assert.deepEqual(pending([sid]),[sid]);
+ assert.equal((await send(p,true)).status,200);assert.deepEqual(pending([sid]),[]);
+ assert.equal(monitorStatus(sid).attempts,1);
+ const a=(await get()).career.lives[0];
+ const row=JSON.parse(db.prepare("SELECT body FROM bridge_lives WHERE id=?").get(a.id).body);
+ delete row.detail;delete row.profession;delete row.learning;delete row.nutrition;row.gameKills=0;
+ db.prepare("UPDATE bridge_lives SET body=? WHERE id=?").run(JSON.stringify(row),a.id);
+ sweep(now+180000);
+ assert.ok(monitorStatus(sid).recovered);
+ assert.deepEqual((await get()).career.lives[0],a);
+ assert.deepEqual(pending([sid],now+180000),[sid]);
+ db.exec("CREATE TRIGGER drop_kills AFTER UPDATE ON bridge_lives BEGIN UPDATE bridge_lives SET body=json_remove(body,'$.gameKills') WHERE id=NEW.id; END");
+ try {assert.equal((await send(p)).status,503)} finally {db.exec("DROP TRIGGER drop_kills")}
+ assert.equal((await get()).career.lives[0].kills,4);
+ assert.equal((await send({username:"slot",character:"B",dead:false,slot:"1"})).status,200);
+ sweep();
+ const next=(await get()).career.lives.find(x=>x.character==="B");
+ assert.equal(next.kills,undefined);assert.equal(next.profession,undefined);
+ await player(u,{action:"unlink"});
+ assert.equal(monitorStatus(sid),null);
+ assert.equal(db.prepare("SELECT count(*) n FROM monitor_copy WHERE sid=?").get(sid).n,0);
 });
