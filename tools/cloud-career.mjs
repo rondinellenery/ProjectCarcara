@@ -8,7 +8,7 @@ import { decode253 } from "./skills253.mjs";
 import { skills } from "./skill-labels.mjs";
 const skillNames=Object.values(skills);
 const nutrients=["Peso (kg)","Calorias","Proteínas (g)","Gorduras (g)","Carboidratos (g)"];
-const parts=["Mão esquerda","Mão direita","Antebraço esquerdo","Antebraço direito","Braço esquerdo","Braço direito","Tronco superior","Tronco inferior","Cabeça","Pescoço","Virilha","Coxa esquerda","Coxa direita","Perna esquerda","Perna direita","Pé esquerdo","Pé direito"];
+export const parts=["Mão esquerda","Mão direita","Antebraço esquerdo","Antebraço direito","Braço esquerdo","Braço direito","Tronco superior","Tronco inferior","Cabeça","Pescoço","Virilha","Coxa esquerda","Coxa direita","Perna esquerda","Perna direita","Pé esquerdo","Pé direito"];
 const valid=(v,min,max)=>typeof v==="number"&&Number.isFinite(v)&&v>=min&&v<=max;
 const obj=(v)=>v!==null&&typeof v==="object"&&!Array.isArray(v);
 const stats=(v,keys,min,max,integer=false)=>Object.fromEntries(keys.flatMap(k=>obj(v)&&Object.hasOwn(v,k)&&valid(v[k],min,max)&&(!integer||Number.isInteger(v[k]))?[[k,v[k]]]:[]));
@@ -44,6 +44,7 @@ function liveHours(path){
     for(const line of lines){const [k,v,n]=line.split("\t");
       if(k==="P"){current={username:v,character:n};out.push(current);}
       if(k==="recipes"&&current&&/^\d+$/.test(v))(current.learning??={}).known=Number(v);
+      if(current&&["survivors","health"].includes(k)&&v?.trim())current[k]=Number(v);
       if(k==="sex"&&current)current.sex=v;
       if(k==="profession"&&current)current.profession=occupation(v);
       if(current&&Object.hasOwn(nutritionKeys,k)&&v?.trim()&&Number.isFinite(+v))(current.nutrition??={})[nutritionKeys[k]]=+v;
