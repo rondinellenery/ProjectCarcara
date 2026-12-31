@@ -63,7 +63,13 @@ function envelope(reading,sheets){
   return {reading,readingAgeMs:reading?Math.max(0,Math.floor(delta)):null,sheets};
 }
 const automatic=process.argv.includes("--automatico");
-let hadReading=false;
+let hadReading=false,lastSentSave="";
+function saveStamp(){
+  const main=statSync(save,{throwIfNoEntry:false});
+  if(!main?.isFile())return "";
+  const wal=statSync(save+"-wal",{throwIfNoEntry:false});
+  return [main.size,main.mtimeMs,wal?.size,wal?.mtimeMs].join("/");
+}
 function status(message){
   if(!automatic)return;
   try{writeFileSync(join(process.env.LOCALAPPDATA,"Carcara-Coletor","estado.txt"),new Date().toLocaleString("pt-BR")+" | "+message+"\n");}catch{}
@@ -86,9 +92,14 @@ async function sendMap(){
 async function tick(){
   let reading=local(port)||await queryStatus();
   if(reading&&(Date.now()-reading.at>=45000||reading.at>Date.now()+5000))reading=null;
-  if(automatic&&!reading&&!hadReading){status("Aguardando servidor local na porta "+port);return;}
+  // A ficha vem do SQLite. O sinal UDP serve apenas para confirmar presença.
+  const stamp=automatic?saveStamp():"";
+  if(automatic&&!reading&&!hadReading&&(!stamp||stamp===lastSentSave)){
+    status(!stamp?"Aguardando servidor local. players.db ausente no perfil principal.":"Fichas enviadas. Sem sinal ao vivo ou novas alteracoes no salvamento.");
+    return;
+  }
   await call("POST","",envelope(reading,[]));
-  hadReading=!!reading;
+  if(reading)hadReading=true;
   const logs=counters(join(root,"Dados-Principal","Logs"));
   const sources=details(join(root,"Dados-Principal"));
   if(once)console.log("Fontes locais | CarcaraLeitura:",sources.moduleState,"| arquivo Lua:",sources.live?"encontrado":"nao encontrado","| amostras:",sources.counts.sample,"| causas:",sources.counts.cause,"| criacoes:",sources.counts.birth,"| entradas com 0 h:",sources.counts.zero);
@@ -131,7 +142,10 @@ async function tick(){
   if(once)console.log("Nutricao | leitura local",JSON.stringify(nutritionStats));
   if(once)console.log("Mapa | personagens com regiao no salvamento:",areas);
   if(once||reading&&count>0)await sendMap();
-  if(!reading)status("Servidor sem leitura. Portal avisado. Aguardando retorno.");
+  if(automatic&&missing)throw Error("Banco indisponivel. Nova tentativa automatica.");
+  hadReading=!!reading;
+  if(automatic&&count)lastSentSave=stamp;
+  if(!reading)status("Servidor sem leitura. Portal avisado. "+(count?"Fichas enviadas sem sinal ao vivo.":"Nenhuma Steam vinculada."));
   if(reading)status("Envio confirmado | Jogadores: "+reading.players+"/"+reading.max+" | Personagens detalhados: "+detailed+" | Eventos com contadores: "+logs.events);
   if(once){
     console.log("Leituras indisponíveis do banco:",missing);
@@ -143,6 +157,6 @@ async function tick(){
 console.log("Carcará: coletor HTTPS iniciado. UDP local:",port,"| Portal:",base.origin);
 const once=process.argv.includes("--once");
 do{
-  try{await tick();}catch(e){status("Falha no envio ("+(/^HTTP \d{3}/.exec(e.message)?.[0]||"rede ou leitura local")+"). Nova tentativa automatica.");console.error(new Date().toLocaleTimeString(),"|",e.message);if(once)process.exitCode=1;}
+  try{await tick();}catch(e){status("Falha no envio ("+(e.message.startsWith("Banco indisponivel")?"players.db indisponivel":/^HTTP \d{3}/.exec(e.message)?.[0]||"rede ou leitura local")+"). Nova tentativa automatica.");console.error(new Date().toLocaleTimeString(),"|",e.message);if(once)process.exitCode=1;}
   if(!once)await new Promise(r=>setTimeout(r,15000));
 }while(!once);
