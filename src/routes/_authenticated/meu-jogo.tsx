@@ -136,7 +136,7 @@ function Game() {
 }
 
 type Audit = {
-  monitor?: {checked:number;reason:string;due:number;attempts:number;recovered:number};
+  monitor?: {scan?:{checked:number;sessions:number;points:number};checked:number;reason:string;due:number;attempts:number;recovered:number};
   online:boolean; stale:boolean; available:boolean; received?:number;
   rows:Array<{id:string;name:string;checked?:number;archived:boolean;pending:string[];
     fields:Record<string,{state:string;at?:number;changed?:number}>}>
@@ -160,7 +160,8 @@ function SyncPanel({data,failed}:{data?:Audit;failed:boolean}){
       </summary>
       {data?.monitor&&<div className="mt-3 rounded border border-white/10 p-3 text-sm">
         <strong>Monitor de fichas</strong> · Revisão em {date(data.monitor.checked)}
-        {data.monitor.reason&&<p>{data.monitor.reason} · {data.monitor.due<=Date.now()?"Aguardando nova leitura do coletor":"Nova tentativa a partir de "+date(data.monitor.due)}</p>}
+        {data.monitor.reason&&<p>{data.monitor.reason} · {!data.monitor.due?"Aguardando novos dados do jogo":data.monitor.due<=Date.now()?"Aguardando nova leitura do coletor":"Nova tentativa a partir de "+date(data.monitor.due)}</p>}
+        {data.monitor.scan&&<p>Revisão dos arquivos da conta em {date(data.monitor.scan.checked)} · {data.monitor.scan.sessions} sessões completas · {data.monitor.scan.points} registros com contadores. Só entram na ficha os registros associados a esta vida.</p>}
         {data.monitor.recovered>0&&<p>Última recuperação de dados em {date(data.monitor.recovered)}</p>}
         <p className="mt-1 text-xs">A revisão usa os registros desta vida. Campos sem evidência continuam sem leitura. O tempo real soma intervalos de presença registrados.</p>
       </div>}
