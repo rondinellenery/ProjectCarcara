@@ -17,7 +17,6 @@ if ($Remover) {
 }
 if ($task -and $task.State -eq 'Running') {
     Write-Host "Coletor ja em execucao. Estado: $log"
-    if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log }
     exit 0
 }
 & $ps -NoProfile -ExecutionPolicy Bypass -File $script -Preparar
@@ -30,9 +29,9 @@ $trigger = New-ScheduledTaskTrigger -AtLogOn -User $user.Name
 $principal = New-ScheduledTaskPrincipal -UserId $user.Name -LogonType Interactive -RunLevel Limited
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartInterval (New-TimeSpan -Minutes 1) -RestartCount 999
 Register-ScheduledTask -TaskName $name -TaskPath '\' -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Description 'Carcara - sincroniza o servidor local com o portal de homologacao.' -Force | Out-Null
-'Iniciando...' | Set-Content -LiteralPath $log
+# O coletor grava o estado. O instalador nao disputa o arquivo com ele.
+Write-Host 'Iniciando o coletor em segundo plano...'
 Start-ScheduledTask -TaskName $name -TaskPath '\'
 Start-Sleep -Seconds 5
-Get-Content -LiteralPath $log
 if ((Get-ScheduledTask -TaskName $name -TaskPath '\').State -ne 'Running') { throw 'Tarefa nao iniciou. Verifique o Agendador de Tarefas.' }
 Write-Host "Coletor automatico instalado e em execucao. Estado: $log" -ForegroundColor Green
