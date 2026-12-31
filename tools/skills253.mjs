@@ -1,7 +1,7 @@
-import { facts253 } from "./facts253.mjs";
+import { facts253,anchoredCounters } from "./facts253.mjs";
 import { skills } from "./skill-labels.mjs";
 // Hipótese restrita a dois blocos contíguos da versão 253. Recusa variações ambíguas.
-export function decode253(bytes, version) {
+export function decode253(bytes, version, nutritionStart) {
   if (
     version !== 253 ||
     !(bytes instanceof Uint8Array) ||
@@ -46,7 +46,8 @@ export function decode253(bytes, version) {
     if (result) return null;
     result = { xp: xp.out, levels: level.out };
     const facts = facts253(b, i, level.i);
-    if (facts) result.facts = facts;
+    const recovered=facts?.hours==null?anchoredCounters(b,level.i,nutritionStart):undefined;
+    if (facts||recovered) result.facts = {...facts,...recovered};
   }
   return result;
 }
