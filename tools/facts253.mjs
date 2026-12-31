@@ -146,3 +146,31 @@ export function facts253(b, start, end) {
   if (regions) facts.regions = regions;
   return Object.keys(facts).length ? facts : undefined;
 }
+
+// Blocos opcionais entre os níveis e os contadores deslocam o marcador.
+// O fim da lista de equipamentos precisa bater exatamente com a nutrição
+// já validada pelo usuário nesta mesma linha SQLite.
+export function anchoredCounters(b,levelEnd,nutritionStart){
+ if(!Number.isSafeInteger(nutritionStart)||nutritionStart<levelEnd+129)return;
+ const marker=Buffer.from("ffffffffffffffff","hex");
+ let match;
+ for(let i=b.indexOf(marker,levelEnd+4);i>=0&&i<=nutritionStart-125;i=b.indexOf(marker,i+1)){
+  const pos=i+104;
+  if(pos>levelEnd+16384)break;
+  if(b.readUInt32BE(i-4)!==0&&i!==levelEnd+4)continue;
+  const hours=b.readDoubleBE(pos),kills=b.readInt32BE(pos+8),count=b[pos+12];
+  if(!Number.isFinite(hours)||hours<0||hours>1e6||(hours>0&&hours<1e-9)||kills<0||kills>1e7||count>100)continue;
+  let j=pos+13;
+  let valid=true;
+  for(let k=0;k<count;k++){
+    if(j+4>nutritionStart-8){valid=false;break;}
+    const len=b.readUInt16BE(j);j+=2;
+    if(!len||len>180||j+len+2>nutritionStart-8||!/^[a-z0-9_. -]+:[a-z0-9_. -]+$/i.test(b.toString("utf8",j,j+len))){valid=false;break;}
+    j+=len+2;
+  }
+  if(!valid||j+8!==nutritionStart)continue;
+  if(match)return;
+  match={hours,kills};
+ }
+ return match;
+}
