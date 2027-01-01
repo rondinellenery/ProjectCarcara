@@ -1,3 +1,4 @@
+import {hasInviteMap} from "./invitations.mjs";
 import {setupInvites,landing,issue,revoke,forgetPoints} from "./invitations.mjs";
 import {startMonitor,protect,review,monitorStatus,pending} from "./monitor.mjs";
 import {worldImage} from "./world-image.mjs";
@@ -101,12 +102,20 @@ async function verifySteam(q, expected, send) {
   const r=await send(endpoint,{method:"POST",body:payload,redirect:"error",signal:AbortSignal.timeout(8000)});
   if(r.ok&&/^is_valid:true\r?$/m.test(await r.text()))return id;
 }
+function worldMap(path){
+      const bounds=path.endsWith("/bounds");
+      const map=db.prepare(bounds?"SELECT bounds FROM bridge_world WHERE id=1":"SELECT image FROM bridge_world WHERE id=1").get();
+      if(!map)return json({},404);
+      return bounds?json(JSON.parse(map.bounds)):new Response(map.image,{headers:{"Content-Type":"image/png","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
+}
 export async function handleBridge(req,send=fetch) {
   const url=new URL(req.url), path=url.pathname;
   if(!path.startsWith("/convite/")&&!["/api/carcara-local","/api/coleta","/api/meu-jogo","/api/meu-jogo/voltar","/api/mapa-mundo","/api/mapa-mundo/bounds"].includes(path))return null;
   if(!cloud)return json({error:"Integração online não configurada."},503);
   if(url.host!==new URL(cloud).host)return json({},403);
   try{
+    const shared=/^\/convite\/([\w-]{24})\/base(?:\/bounds)?$/.exec(path);
+    if(shared)return req.method==="GET"&&hasInviteMap(shared[1])?worldMap(path):json({},404);
     if(path.startsWith("/convite/"))return req.method==="GET"?landing(path.slice(9),readStatus()):json({},405);
     if(path==="/api/carcara-local"){
       if(req.method!=="GET")return json({},405);
@@ -217,10 +226,7 @@ export async function handleBridge(req,send=fetch) {
     if(path.startsWith("/api/mapa-mundo")){
       if(req.method!=="GET")return json({},405);
       if(!db.prepare("SELECT 1 FROM bridge_links WHERE uid=?").get(user.id))return json({},403);
-      const bounds=path.endsWith("/bounds");
-      const map=db.prepare(bounds?"SELECT bounds FROM bridge_world WHERE id=1":"SELECT image FROM bridge_world WHERE id=1").get();
-      if(!map)return json({},404);
-      return bounds?json(JSON.parse(map.bounds)):new Response(map.image,{headers:{"Content-Type":"image/png","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
+      return worldMap(path);
     }
     db.prepare("DELETE FROM bridge_flow WHERE until<=?").run(Date.now());
     if(path.endsWith("/voltar")){
