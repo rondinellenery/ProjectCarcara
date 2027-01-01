@@ -7,7 +7,7 @@ function chunk(type,data){
 }
 // Aceita somente a grade de índices de paleta. Nunca hospeda imagens arbitrárias.
 export function worldImage({bounds,side,pixels}){
- if(![768,1024,1536,2048].includes(side)||typeof pixels!=="string"||pixels.length>900000||
+ if(![768,1024,1536,2048,3072,4096].includes(side)||typeof pixels!=="string"||pixels.length>4000000||
  !Array.isArray(bounds)||bounds.length!==4||!bounds.every((n,i)=>Number.isSafeInteger(n)&&n>=(i<2?-300:1)&&n<=152000))throw Error("Mapa inválido");
  const data=inflateSync(Buffer.from(pixels,"base64"),{maxOutputLength:side*side});
  if(data.length!==side*side||data.some(x=>x>4)||!data.some(x=>x))throw Error("Grade inválida");
