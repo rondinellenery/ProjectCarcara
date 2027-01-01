@@ -139,11 +139,12 @@ if (!customElements.get("carcara-mapa"))
           pin.className = exact ? "pin" : "";
           const kind = this.getAttribute("kind");
           const valid =
-            ["area", "exact", "meeting"].includes(kind) &&
+            ["area", "exact", "meeting", "pending"].includes(kind) &&
             ["x", "y"].every((k) => this.hasAttribute(k) && /^\d+$/.test(this.getAttribute(k))) &&
             [a, b].every(
               (n) => Number.isSafeInteger(n) && n >= 0 && n < 151000 && (exact || n % 1000 === 500),
             );
+          const approximate = kind === "pending" || kind === "area";
           const next = valid
             ? "https://projectzomboidmap.net/#" + a + "x" + b + (exact ? "x49" : "x12")
             : "";
@@ -154,10 +155,11 @@ if (!customElements.get("carcara-mapa"))
           }
           $(".detail").hidden = !valid;
           link.textContent = exact
-            ? "Abrir posição registrada ↗"
+            ? "Abrir mapa B42 · posição registrada ↗"
             : kind === "meeting"
-              ? "Abrir área de encontro ↗"
-              : "Ver região aproximada ↗";
+              ? "Abrir mapa B42 · encontro ↗"
+              : "Abrir mapa B42 · região aproximada ↗";
+          $(".copy").hidden = kind === "pending";
           $(".copy").textContent = exact ? "Copiar link da posição" : "Copiar link da área";
           if (valid) link.href = next;
           else link.removeAttribute("href");
@@ -165,7 +167,9 @@ if (!customElements.get("carcara-mapa"))
             "O mapa abre em outra aba. O projectzomboidmap.net recebe " +
             (exact
               ? "a posição registrada (X " + a + ", Y " + b + ")."
-              : "apenas o centro da área de " + (kind === "meeting" ? "encontro." : "1 km²."));
+              : approximate
+                ? "apenas o centro da região de 1 km². A posição exata fica oculta."
+                : "apenas o centro da área de encontro.");
           if (!ready) return;
           pin.hidden = X < x || Y < y || X >= x + w || Y >= y + h;
           status.textContent = pin.hidden
