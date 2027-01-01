@@ -8,7 +8,7 @@ import {audit,auditReport} from "./sheet-audit.mjs";
 import { randomBytes, timingSafeEqual, createHash } from "node:crypto";
 import { db, cloud, who } from "./accounts.mjs";
 import {tracking,recordTrip,trip} from "./expeditions.mjs";
-import { basic, privateDetail, buildCareer } from "./cloud-career.mjs";
+import { basic, privateDetail, buildCareer, privateSample } from "./cloud-career.mjs";
 import { recoverCounters, archive, ensureArchive, recordLives, clearArchive, sharing, saveSharing, visitFriend, stopTime, setHidden } from "./life-archive.mjs";
 const endpoint = "https://steamcommunity.com/openid/login";
 const ns = "http://specs.openid.net/auth/2.0";
@@ -184,6 +184,14 @@ export async function handleBridge(req,send=fetch) {
           ensureArchive(sid);
           const restored=protect(sid);
           const p=players===null?null:players.map(x=>({...basic(x),...extra(x),...(["version","empty","user","layout","range","ambiguous","saved","live"].includes(x.nutritionStatus)?{nutritionStatus:x.nutritionStatus}:{}),...(Array.isArray(x.area)&&x.area.length===2&&x.area.every(v=>Number.isSafeInteger(v)&&v>=500&&v<=150500&&v%1000===500)?{area:x.area}:{}),...(Number.isSafeInteger(x.gameKills)&&x.gameKills>=0&&x.gameKills<=1e7?{gameKills:x.gameKills}:{}),detail:privateDetail(x.detail),...(Number.isFinite(x.gameHours)&&x.gameHours>=0&&x.gameHours<=1e6&&["live","save"].includes(x.worldTimeSource)?{gameHours:x.gameHours,worldTimeSource:x.worldTimeSource}:{})}));
+          if(p)for(const [i,item] of p.entries()){
+            const x=players[i];
+            if(!x.sample||item.dead!==false||!item.character||!verifiedAliases?.includes(item.username))continue;
+            const elapsed=(payload.sentAt??now)-x.liveStamp;
+            if(!Number.isSafeInteger(x.liveStamp)||!Number.isSafeInteger(elapsed)||elapsed < -5000||elapsed>60000)continue;
+            const sample=privateSample(x.sample);
+            if(sample)item.sample={...sample,at:now-Math.max(0,elapsed)};
+          }
           if(p&&tracking(sid))for(const [i,item] of p.entries()){
             const sourcePlayer=players[i];
             if(!verifiedAliases?.includes(item.username))item.mapIssue="alias";

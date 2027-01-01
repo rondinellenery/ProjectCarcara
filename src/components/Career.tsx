@@ -234,7 +234,7 @@ function Bars({
               <em style={{ width: number(v) ? Math.min(100, (100 * v) / m) + "%" : 0 }} />
             </i>
             <b>
-              {fmt(v)}
+              {unit==="%" && v>0 && v<0.01 ? "< 0,01" : unit==="%" ? quantity(v,"",2) : fmt(v)}
               {number(v) && unit}
             </b>
           </div>
@@ -292,7 +292,7 @@ export function Career({
   );
   const score = (l: Life) => {
     if (metric !== "power") return l[metric];
-    const known = { ...l.trackedLevels, ...l.skills, ...l.native253?.levels };
+    const known = { ...l.trackedLevels, ...l.native253?.levels, ...l.skills };
     const xp = l.native253?.xp || l.trackedXp || {};
     const n = Object.values(known).reduce((n, v) => n + v, 0);
     const partial = Object.entries(xp).reduce(
@@ -319,7 +319,7 @@ export function Career({
   const best = (k: "hours" | "kills") =>
     list.filter((l) => number(l[k])).sort((a, b) => b[k]! - a[k]!)[0];
   const native = own ? p?.native253 : null;
-  const levels = { ...p?.trackedLevels, ...p?.skills, ...native?.levels };
+  const levels = { ...p?.trackedLevels, ...native?.levels, ...p?.skills };
   const combat = {
     Zumbis: fmt(p?.kills),
     Sobreviventes: p?.survivors == null ? "Sem leitura" : fmt(p.survivors),
@@ -376,12 +376,12 @@ export function Career({
       {p ? (
         <>
           <div className="cr-hero">
-            <HeroPortrait key={user.id+":"+ident(p)} storage={own && !demo ? "carcara:foto:"+uid+":"+ident(p) : undefined} sex={p.sex} name={p.character} demo={demo ? p.portrait : undefined} />
+            <HeroPortrait key={user.id+":"+ident(p)} {...(own && !demo ? {storage:"carcara:foto:"+uid+":"+ident(p)} : {})} {...(p.sex ? {sex:p.sex} : {})} name={p.character} {...(demo && p.portrait!=null ? {demo:p.portrait} : {})} />
             <div>
               <small>
                 <span className={p.dead ? "fallen" : ""}>{tag(p)}</span>　
                 {own && p.online ? "● Online · " : ""}
-                {user.nick}　/　{p.profession || "Profissão sem leitura"}
+                {user.nick}{p.profession && "　/　"+p.profession}
               </small>
               <h2>{p.character || "Sem nome"}</h2>
               <div className="cr-traits">
@@ -463,6 +463,12 @@ export function Career({
               <Lines
                 items={{
                   Personagem: p.character,
+                  ...(p.sex ? {Sexo:p.sex} : {}),
+                  ...(p.profession ? {Profissão:p.profession} : {}),
+                  ...(own && p.positive?.length ? {"Traços positivos":p.positive.join(", ")} : {}),
+                  ...(own && p.negative?.length ? {"Traços negativos":p.negative.join(", ")} : {}),
+                  ...(own && number(p.health) ? {"Saúde geral":quantity(p.health,"%")} : {}),
+                  ...(own && p.learning?.known!=null ? {"Receitas conhecidas":fmt(p.learning.known)} : {}),
                   "Tempo de vida no mundo": dur(p.hours),
                   ...(own
                     ? {
@@ -522,17 +528,22 @@ export function Career({
         )}
         {p && chosen === 1 && (
           <>
+            {p.status && Object.keys(p.status).length>0 && (
+              <Panel icon={Activity} title="Condições do personagem">
+                {p.sampled && <p>Última leitura em {date(p.sampled)}</p>}
+                <Bars items={p.status} max={100} unit="%" />
+              </Panel>
+            )}
             <Panel icon={HeartPulse} title="Saúde e lesões">
               {number(p.health) ? (
                 <Bars items={{ Saúde: p.health! }} max={100} unit="%" />
               ) : (
                 <p>Saúde global sem medição.</p>
               )}
-              <p>
-                {p.sampled
-                  ? date(p.sampled) + " · Último estado recebido"
-                  : "Sem diagnóstico detalhado do jogo."}
-              </p>
+              {p.sampled && !p.status && <p>Última leitura em {date(p.sampled)}</p>}
+              {p.injuries && <h3>Ferimentos e curativos</h3>}
+              {p.injuries?.map(t=><div className="cr-line" key={t}>{t}</div>)}
+              {p.injuries?.length===0 && <p>Nenhuma lesão na última verificação.</p>}
               {p.regions && (
                 <>
                   <p>
@@ -541,15 +552,6 @@ export function Career({
                   </p>
                   <Bars items={p.regions} max={100} unit="%" />
                 </>
-              )}
-              {p.injuries?.length ? (
-                p.injuries.map((t, i) => (
-                  <div className="cr-line" key={i}>
-                    {t}
-                  </div>
-                ))
-              ) : (
-                <p>{p.injuries ? "Nenhuma lesão registrada." : "Tipo de lesão indisponível."}</p>
               )}
             </Panel>
           </>
@@ -576,13 +578,25 @@ export function Career({
                 }}
               />
             </Panel>
+            {!!p.weights?.length && <Panel icon={Activity} title="Histórico de peso">
+              <Lines items={{
+                "Último peso":quantity(p.weights.at(-1),"kg"),
+                ...(p.weights.length>1 ? {
+                  "Menor peso":quantity(Math.min(...p.weights),"kg"),
+                  "Maior peso":quantity(Math.max(...p.weights),"kg"),
+                } : {})
+              }} />
+              {p.weights.length>1 && <details><summary>Ver {p.weights.length} registros em ordem cronológica</summary>
+                <ol className="cr-learning">{p.weights.map((kg,i)=><li key={i}>{quantity(kg,"kg")}</li>)}</ol>
+              </details>}
+            </Panel>}
           </>
         )}
         {p &&
           chosen === 3 &&
-          skills.map((g) => (
+          skills.filter(g=>g.slice(1).some(k=>number(levels[k]))).map((g) => (
             <Panel key={g[0]} icon={BicepsFlexed} title={g[0]!}>
-              <Progress names={g.slice(1)} levels={levels} xp={native?.xp} />
+              <Progress names={g.slice(1).filter(k=>number(levels[k]))} levels={levels} xp={native?.xp} />
             </Panel>
           ))}
         {p && chosen === 4 && (

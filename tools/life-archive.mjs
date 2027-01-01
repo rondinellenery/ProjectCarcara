@@ -45,6 +45,7 @@ const merge=(before,after)=>{
     ...Object.fromEntries(["causeEstimated","birth","birthConflict","cause","causeConflict","zeroAt","sampleTime"].filter(k=>before?.[k]!=null).map(k=>[k,before[k]])),
     ...(before?.area?{area:before.area,areaAt:before.areaAt,areaLog:before.areaLog}:{}),
     positive:after.positive??d?.facts?.positive??before?.positive,negative:after.negative??d?.facts?.negative??before?.negative,profileAt:before?.profileAt,learningAt:before?.learningAt,
+    sample:(after.sample?.at??0)>(before?.sample?.at??0)?after.sample:before?.sample,
     health:after.health??before?.health,
     survivors:after.survivors==null?before?.survivors:Math.max(after.survivors,before?.survivors??0),
     sex:after.sex??before?.sex,

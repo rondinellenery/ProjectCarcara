@@ -809,3 +809,30 @@ test("ponto exato acompanha o jogo mesmo sem região e com relógio local desloc
    assert.equal(l.point.x,x);assert.equal(l.point.y,6808);assert.equal(l.point.source,"live");
  }
 });
+
+test("Ficha privada recebe condições, ferimentos e níveis do mod sem misturar vidas",async()=>{
+ const {writeFileSync}=await import("node:fs");
+ const u=session("private-state"),sid="76561198000003617",auth={authorization:"Bearer "+token};
+ db.prepare("INSERT INTO bridge_links VALUES(?,?,?)").run(u.id,sid,Date.now());
+ const save=join(dir,"state.db"),file=join(dir,"state.txt"),game=new DatabaseSync(save);
+ game.exec("CREATE TABLE networkPlayers(steamid TEXT,name TEXT,username TEXT,isDead INTEGER)");
+ game.prepare("INSERT INTO networkPlayers VALUES(?,?,?,0)").run(sid,"Nome Teste","slot");game.close();
+ writeFileSync(file,"CARCARA1\nP\tslot\tNome Teste\nhealth\t43\nsex\tMasculino\nprofession\tfarmer\ntraits\tstout\nHunger\t0.25\nPanic\t90\nPain\t101\nWetness\t0\nWeight\t80\nskill.Strength\t6\nskill.Axe\t0\nwound\tHand_R / bitten\nwound\tprivate text\nwoundsChecked\t1\nEND");
+ const sheet=readPlayers(save,[sid],file)[0];
+ assert.ok(!JSON.stringify(sheet).includes("private text"));
+ async function sendSheet(s){
+   const r=await post("/api/coleta",{reading:null,sheets:[s]},auth);
+   assert.equal(r.status,200);
+   return (await (await player(u,{action:"read"})).json()).career.lives;
+ }
+ const [p]=await sendSheet(sheet);
+ assert.equal(p.profession,"Agricultor");assert.equal(p.sex,"Masculino");assert.deepEqual(p.positive,["Robusto"]);
+ assert.deepEqual(p.status,{"Fome":25,"Pânico":90,"Umidade":0});
+ assert.deepEqual(p.injuries,["Mão direita · Mordida"]);
+ assert.deepEqual(p.skills,{"Força":6,Machado:0});
+ assert.deepEqual(p.weights,[80]);assert.ok(p.sampled);
+ delete sheet.players[0].sample;
+ assert.deepEqual((await sendSheet(sheet))[0].status,p.status);
+ sheet.players[0]={username:"slot",character:"Outro",dead:false};
+ assert.equal((await sendSheet(sheet)).find(l=>l.character==="Outro").status,undefined);
+});
