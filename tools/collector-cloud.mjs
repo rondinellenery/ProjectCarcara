@@ -1,3 +1,4 @@
+import {modFile} from "./mod-storage.mjs";
 import {renderWorld} from "./world-grid.mjs";
 import {statSync} from "node:fs";
 import {details} from "./character-events.mjs";
@@ -95,10 +96,13 @@ async function tick(){
   if(reading&&(Date.now()-reading.at>=45000||reading.at>Date.now()+5000))reading=null;
   // A ficha vem do SQLite. O sinal UDP serve apenas para confirmar presença.
   const stamp=automatic?saveStamp():"";
-  const luaAt=statSync(join(root,"Dados-Principal","Lua","carcara-observado.txt"),{throwIfNoEntry:false})?.mtimeMs;
+  const profile=join(root,"Dados-Principal");
+  const liveFile=modFile(profile,"carcara-observado.txt");
+  const luaAt=statSync(liveFile,{throwIfNoEntry:false})?.mtimeMs;
   const hasSample=luaAt&&Date.now()-luaAt<45000&&luaAt<=Date.now()+5000;
+  if(once)console.log("CarcaraLeitura |",liveFile,"|",hasSample?"amostra recente":luaAt?"amostra antiga":"sem amostra");
   const inspect=stamp&&(!lastDeep||Date.now()-lastDeep>=60000);
-  const source=inspect?[stamp,logStamp(join(root,"Dados-Principal","Logs")),...["carcara-vidas.tsv","carcara-observado.txt"].map(name=>statSync(join(root,"Dados-Principal","Lua",name),{throwIfNoEntry:false})?.mtimeMs)].join(":"):lastSource;
+  const source=inspect?[stamp,logStamp(join(root,"Dados-Principal","Logs")),...["carcara-vidas.tsv","carcara-obitos.tsv","carcara-observado.txt"].map(name=>statSync(modFile(profile,name),{throwIfNoEntry:false})?.mtimeMs)].join(":"):lastSource;
   const rescan=inspect&&source!==lastSource;
   if(!hasSample&&!rescan&&automatic&&!reading&&!hadReading&&(!stamp||stamp===lastSentSave)){
     let requested=false;
@@ -124,7 +128,7 @@ async function tick(){
     if(!Array.isArray(list.sids)||list.sids.length>50||list.sids.some(x=>typeof x!=="string"||!/^7656\d{13}$/.test(x)))throw Error("Lista Steam inválida.");
     const requested=new Set(Array.isArray(list.retry)?list.retry:[]);
     const ordered=[...list.sids].sort((a,b)=>Number(requested.has(b))-Number(requested.has(a)));
-    const data=readPlayers(save,ordered,join(root,"Dados-Principal","Lua","carcara-observado.txt"),new Set(list.tracking||[]));
+    const data=readPlayers(save,ordered,liveFile,new Set(list.tracking||[]));
     const retries=ordered.filter(id=>requested.has(id)||once||rescan);
     const recovered=retries.length?recoverLogs(join(root,"Dados-Principal","Logs"),retries):new Map();
     for(const sheet of data){

@@ -81,3 +81,32 @@ test('sem UDP envia SQLite na partida, repete falha e detecta novo personagem no
  await assert.rejects(import("./collector-cloud.mjs?offline"),/end-test/);
  assert.deepEqual(calls,[[0,"Anterior",false],[1,"Anterior",false],[2,"Anterior",true],[3,"Nova vida",false]]);
 });
+
+test('Coleta do mod_storage, pasta antiga, validade e consentimento da posição',async t=>{
+ const {modFile}=await import('./mod-storage.mjs');
+ const {readPlayers}=await import('./cloud-career.mjs');
+ const {utimesSync}=await import('node:fs');
+ const {DatabaseSync}=await import('node:sqlite');
+ const dir=mkdtempSync(join(tmpdir(),'carcara-storage-'));
+ t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ const save=join(dir,'players.db'),sid='76561198000000001';
+ const db=new DatabaseSync(save);
+ db.exec("CREATE TABLE networkPlayers(steamid TEXT,username TEXT,name TEXT,isDead INTEGER)");
+ db.prepare("INSERT INTO networkPlayers VALUES(?,?,?,0)").run(sid,'slot','Nome Teste');
+ db.close();
+ const file='carcara-observado.txt',old=join(dir,'Lua',file),current=join(dir,'mod_storage','carcaraleitura',file);
+ mkdirSync(join(dir,'Lua'));mkdirSync(join(dir,'mod_storage','carcaraleitura'),{recursive:true});
+ const sample='CARCARA1\nP\tslot\tNome Teste\nhours\t3.5\nkills\t0\nsex\tMasculino\ntile\t1200,3500,0\nEND\n';
+ writeFileSync(old,sample);
+ assert.equal(modFile(dir,file),old);
+ const past=new Date(Date.now()-90000);
+ utimesSync(old,past,past);
+ writeFileSync(current,sample);
+ assert.equal(modFile(dir,file),current);
+ const player=allow=>readPlayers(save,[sid],modFile(dir,file),new Set(allow?[sid]:[]))[0].players[0];
+ assert.equal(player(false).point,undefined);
+ const p=player(true);
+ assert.deepEqual([p.gameHours,p.gameKills,p.sex,p.point],[3.5,0,'Masculino',{x:1200,y:3500,z:0,source:'live'}]);
+ utimesSync(current,past,past);
+ assert.equal(player(true).point,undefined);
+});

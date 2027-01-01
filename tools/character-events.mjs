@@ -1,3 +1,4 @@
+import {modFile} from "./mod-storage.mjs";
 import {readEvents,parseDeath} from "./deaths.mjs";
 import {event} from "./life-counters.mjs";
 import {logTree} from "./log-tree.mjs";
@@ -13,7 +14,7 @@ export function details(root,now=Date.now()){
   const list=bySteam.get(sid)||[];list.push(x);bySteam.set(sid,list);counts[x.type]++;
  }
  for(const e of readEvents(root,now))if(e.cause)add(e.sid,{type:"cause",username:e.user,character:e.name,at:e.at,cause:e.cause,estimated:!!e.estimated});
- const lua=join(root,"Lua","carcara-vidas.tsv");
+ const lua=modFile(root,"carcara-vidas.tsv");
  let budget=16*1024*1024;
  for(const file of [lua,...logTree(join(root,"Logs")).files.filter(f=>["user","perklog","perklogs","player","logextender"].includes(f.kind)).map(f=>f.file)]){
   if(!budget)break;
@@ -80,7 +81,7 @@ export function details(root,now=Date.now()){
    const k=JSON.stringify([x.username,x.character,Math.floor(x.at/60000)]);if(seen.has(k))return false;seen.add(k);return true;
   }).sort((a,b)=>Number(a.type==="sample")-Number(b.type==="sample")).slice(0,150));
  }
- const live=existsSync(join(root,"Lua","carcara-observado.txt"));
+ const live=existsSync(modFile(root,"carcara-observado.txt"));
  let moduleState="INI indisponivel";
  try{
   const mods=/^Mods=(.*)$/mi.exec(readFileSync(join(root,"Server","Carcaras70.ini"),"utf8"))?.[1];

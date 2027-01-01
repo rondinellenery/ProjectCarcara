@@ -1,3 +1,4 @@
+import {modFile} from "./mod-storage.mjs";
 import { logTree } from "./log-tree.mjs";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -83,7 +84,7 @@ export function readEvents(root, now = Date.now()) {
   if (now - last < 15000) return cache;
   last = now;
   const events = [];
-  const files = [join(root, "Lua", "carcara-obitos.tsv")];
+  const files = [modFile(root, "carcara-obitos.tsv")];
   const dir = join(root, "Logs");
   for (const f of logTree(dir).files)
     if (["user", "perklog", "perklogs", "pvp", "death", "server"].includes(f.kind))
