@@ -1,3 +1,4 @@
+import {trip} from "./expeditions.mjs";
 import {combineLearning} from "./character-fields.mjs";
 import { randomUUID } from "node:crypto";
 import { db, get } from "./accounts.mjs";
@@ -137,6 +138,9 @@ export function saveSharing(uid,config){
   const ids=new Set(archive(link.sid,true).map(p=>p.id));
   if(config.lifeIds.some(id=>typeof id!=="string"||!ids.has(id)))return false;
   const settings={enabled:config.enabled,allCharacters:config.allCharacters,lifeIds:[...new Set(config.lifeIds)],fields:[...new Set(config.fields)]};
+  if(config.track===true)settings.track=true;
+  else db.prepare("UPDATE trips SET point=NULL WHERE sid=?").run(link.sid);
+  if(config.enabled&&(config.location==="area"||config.location==="exact"&&settings.track))settings.location=config.location;
   db.prepare("INSERT OR REPLACE INTO bridge_sharing VALUES(?,?)").run(uid,JSON.stringify(settings));
   return true;
 }
@@ -150,6 +154,11 @@ export function visitFriend(uid,target){
   const lives=archive(link.sid).filter(p=>config.allCharacters||config.lifeIds.includes(p.id)).map(p=>{
     const d=privateDetail(p.detail),f=d?.facts||{};
     const out={id:p.id,character:p.character,dead:p.dead,archived:p.archived,firstSeen:p.firstSeen,lastSeen:p.lastSeen};
+    if(config.location){
+      const loc=trip(link.sid,p.id);
+      if(loc.area||p.area)out.area=loc.area||p.area;
+      if(config.location==="exact"&&config.track&&loc.point)out.point=loc.point;
+    }
     if(config.fields.includes("traits")&&p.sex)out.sex=p.sex;
     if(config.fields.includes("traits")&&p.profession)out.profession=p.profession;
     if(config.fields.includes("traits"))for(const k of ["profession","positive","negative"])if((p[k]??f[k])!==undefined&&out[k]===undefined)out[k]=p[k]??f[k];
