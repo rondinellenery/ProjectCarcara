@@ -1,4 +1,5 @@
 import { gameDuration, durationSeconds, quantity, nutrientUnit } from "@/lib/measurements";
+import { Region } from "./Region";
 import { Career, type CareerData, type Life } from "./Career";
 import type { DirectoryMember } from "@/lib/local";
 import { matchesFriendName } from "@/lib/friend-search";
@@ -32,7 +33,7 @@ import banner from "@/assets/carcara-sertao.jpg";
 import "./survivor.css";
 type Player = { username: string; character: string | null; dead: boolean | null; id?: string; archived?: boolean; firstSeen?: number; lastSeen?: number };
 export type ShareField = "traits" | "progress" | "health" | "nutrition";
-export type Sharing = { enabled: boolean; allCharacters: boolean; lifeIds: string[]; fields: ShareField[] };
+export type Sharing = { track?:boolean|undefined; location?:"area"|"exact"|undefined; enabled: boolean; allCharacters: boolean; lifeIds: string[]; fields: ShareField[] };
 export type SharedProfile = { nick: string; shared: boolean; lives: Life[]; fields: ShareField[] };
 type Entry = { id: number; body: string; at: number; actor?: string | null };
 export type Sheet = {
@@ -762,13 +763,22 @@ function SharingPanel({config,lives,busy,save}:{config:Sharing;lives:Life[];busy
   const allFields=SHARE_FIELDS.map(f=>f.id);
   return <section className="sv-box sv-sharing" id="compartilhar">
     <div className="sv-title"><h2><LockKeyhole/> Compartilhamento com amigos</h2><span className="sv-kicker">{config.enabled?"Compartilhamento ativo":"Ficha privada"}</span></div>
+    <label style={{display:"flex",gap:10,alignItems:"center",marginBlock:12}}><input type="checkbox" checked={!!draft.track} onChange={e=>setDraft({...draft,track:e.target.checked,location:undefined})}/> Receber no meu mapa a posição exata dos meus personagens</label>
+    <p className="sv-help">O portal guarda só o último ponto por vida. Desmarque e salve para apagar os pontos. O convite tem uma escolha separada.</p>
     <p>Escolha quais personagens e características seus amigos aceitos poderão consultar. Seu diário e seus dados de conta não são compartilhados.</p>
     <div className="sv-actions">
-      <button className="sv-btn" disabled={busy} onClick={()=>{setDraft({...draft,enabled:false});setMessage("");}}>Manter privado</button>
-      <button className="sv-btn gold" disabled={busy} onClick={()=>{setDraft({enabled:true,allCharacters:true,lifeIds:[],fields:allFields});setMessage("");}}>Compartilhar tudo</button>
+      <button className="sv-btn" disabled={busy} onClick={()=>{setDraft({...draft,enabled:false,location:undefined});setMessage("");}}>Manter privado</button>
+      <button className="sv-btn gold" disabled={busy} onClick={()=>{setDraft({track:draft.track,enabled:true,allCharacters:true,lifeIds:[],fields:allFields});setMessage("");}}>Todos os dados sem localização</button>
       <button className="sv-btn" disabled={busy} onClick={()=>{setDraft({...draft,enabled:true,allCharacters:false});setMessage("");}}>Personalizar</button>
     </div>
     {draft.enabled&&<div className="sv-share-options">
+      <fieldset><legend>Localização na ficha dos amigos</legend>
+        <select aria-label="Localização na ficha dos amigos" value={draft.location||""} onChange={e=>setDraft({...draft,location:e.target.value as Sharing["location"]})}>
+          <option value="">Oculta</option><option value="area">Somente setor de 1 km</option>
+          {draft.track&&<option value="exact">Último ponto exato</option>}
+        </select>
+        <p className="sv-help">Vale para todos os personagens selecionados. Seus amigos poderão acompanhar as próximas leituras enquanto a opção estiver ativa.</p>
+      </fieldset>
       <fieldset><legend>Personagens</legend>
         <label><input type="checkbox" checked={draft.allCharacters} onChange={e=>setDraft({...draft,allCharacters:e.target.checked})}/> Todos, incluindo vidas futuras</label>
         {!draft.allCharacters&&lives.map(p=>p.id&&<label key={p.id}><input type="checkbox" checked={draft.lifeIds.includes(p.id)} onChange={e=>setDraft({...draft,lifeIds:e.target.checked?[...draft.lifeIds,p.id!]:draft.lifeIds.filter(id=>id!==p.id)})}/> {p.character||"Sem nome"} {p.archived?"· Arquivado":p.dead?"· Morto":""}</label>)}
@@ -799,6 +809,7 @@ export function FriendProfile({profile,loading,error}:{profile?:SharedProfile;lo
         {!profile.lives.length?<p>Nenhum personagem compartilhado.</p>:<div className="sv-roster">{profile.lives.map(l=><button key={l.id} className={"sv-card "+(l.dead?"dead":l.archived?"unknown":"live")} aria-pressed={p?.id===l.id} onClick={()=>select(l.id||"")}><span className="sv-info"><strong>{l.character||"Sem nome"}</strong><small>{l.dead?"Morto":l.archived?"Arquivado":l.dead===false?"Vivo na última leitura":"Sem leitura"}</small></span><ArrowRight/></button>)}</div>}
       </section>
       {p&&<><section className="sv-box"><h2>{p.character||"Sem nome"}</h2><p className="sv-help">{p.firstSeen?"Primeiro registro: "+date(p.firstSeen):""}{p.lastSeen?" · Última leitura: "+date(p.lastSeen):""}</p>
+        {p.area&&<Region area={p.area} point={p.point} dead={p.dead}/>}
         {profile.fields.includes("traits")&&<><h3>Características</h3><p>{p.profession||"Profissão sem leitura"}</p><p>{[...(p.positive||[]),...(p.negative||[])].join(" · ")||"Traços sem leitura"}</p></>}
         {profile.fields.includes("progress")&&<><h3>Carreira</h3><div className="sv-share-grid">{stat("Tempo de vida no jogo",gameDuration(p.hours))}{stat("Tempo real conectado (medido)",durationSeconds(p.observed))}{stat("Sessões observadas",p.segments)}{stat("Zumbis eliminados",p.kills)}</div><h3>Níveis de habilidades e XP</h3><div className="sv-share-grid">{p.native253?Object.entries(p.native253.xp).map(([k,v])=><div key={k} className="sv-share-stat"><span>{k}</span><b>Nível {p.native253?.levels[k]??"—"} · {v.toLocaleString("pt-BR",{maximumFractionDigits:2})} XP</b></div>):<p>Sem leitura de habilidades.</p>}</div></>}
         {profile.fields.includes("health")&&<><h3>Saúde corporal (última leitura)</h3><div className="sv-share-grid">{values(p.regions,true)}</div></>}
