@@ -664,8 +664,9 @@ export function Career({
               ) : (
                 <p>
                   {own
-                    ? "Nenhuma região recebida para esta vida. A posição depende de um salvamento com coordenadas válidas."
+                    ? "Ainda sem coordenadas deste personagem. O mapa geral abre sem marcar uma posição."
                     : "Região privada ou indisponível."}
+                  {own && <><br/><a style={{display:"inline-block",padding:"10px 14px",background:"#ffca55",color:"#141914",fontWeight:700,marginTop:8,borderRadius:4}} href="https://projectzomboidmap.net/" target="_blank" rel="noopener noreferrer">Abrir mapa B42 · visão geral ↗</a></>}
                 </p>
               )}
             </Panel>
