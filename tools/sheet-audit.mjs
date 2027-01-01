@@ -13,7 +13,7 @@ const fields=p=>{
   "Região aproximada":p?.area,"Personagem":p?.character,"Usuário":p?.username,"Vivo ou morto":p?.dead,
   "Tempo no jogo":p?.gameHours??f?.hours,"Zumbis abatidos":p?.gameKills??f?.kills,
   "Registro inicial":p?.firstSeen,"Registro mais recente":p?.lastSeen,
-  "Fonte nutricional":p?.nutritionStatus,"Estado do mapa":p?.areaLog,
+  "Fonte nutricional":p?.nutritionStatus,"Estado do mapa":p?.area?(p.areaLog?"Registro de morte":"Região disponível"):undefined,
   "Morte detectada":p?.diedAt??p?.detected,"Entrada com zero horas":p?.zeroAt,
   "Sexo":p?.sex,"Saúde geral":p?.health,"Sobreviventes abatidos":p?.survivors,
   "Sessões":p?.segments,"Primeira conexão":p?.seenFirst,"Última conexão":p?.seenLast,
@@ -21,8 +21,8 @@ const fields=p=>{
   "Histórico de peso":p?.weights,"Leitura nutricional":p?.nutritionAt,
   "Ganho de XP":p?.gains,"Revistas e livros":p?.learning?.reading,
   "Vídeos":p?.learning?.videos,"Receitas":p?.learning?.recipes,"Receitas conhecidas":p?.learning?.known,
-  "Tempo conectado":p?.observed,"Aprendizado":p?.learning,...(p?.dead?{"Causa da morte":p?.causeEstimated&&p?.cause?p.cause+" (provável)":p?.cause}:{}),"Profissão":p?.profession??f?.profession,"Traços positivos":f?.positive,
-  "Traços negativos":f?.negative,"XP":d?.xp,"Níveis":d?.levels,
+  "Tempo conectado":p?.observed,"Aprendizado":p?.learning,...(p?.dead?{"Causa da morte":p?.causeEstimated&&p?.cause?p.cause+" (provável)":p?.cause}:{}),"Profissão":p?.profession??f?.profession,"Traços positivos":p?.positive??f?.positive,
+  "Traços negativos":p?.negative??f?.negative,"XP":d?.xp,"Níveis":d?.levels,
   "Saúde":f?.regions,"Nutrição":p?.nutrition??f?.nutrition
  };
  for(const label of ["Peso (kg)","Calorias","Proteínas (g)","Gorduras (g)","Carboidratos (g)"])out["Nutrição · "+label]=out["Nutrição"]?.[label];
@@ -46,7 +46,7 @@ export function verifyView(life){
    if(value!=null&&!equal(value,shown[key]))throw Error("Divergência na projeção da ficha: "+key);
  }
 }
-const critical=["Sexo","Profissão","Saúde","Região aproximada","Tempo conectado","Nutrição","Personagem","Usuário","Vivo ou morto","Tempo no jogo","Zumbis abatidos","XP","Níveis"];
+const critical=["Saúde geral","Sobreviventes abatidos","Receitas conhecidas","Sexo","Profissão","Saúde","Região aproximada","Tempo conectado","Nutrição","Personagem","Usuário","Vivo ou morto","Tempo no jogo","Zumbis abatidos","XP","Níveis"];
 // Each index comes from recordLives, never from a nickname lookup.
 export function audit(before,after,inputs,ids,evidence,now){
  const previous=new Map(before.map(p=>[p.id,p]));
@@ -71,7 +71,9 @@ export function audit(before,after,inputs,ids,evidence,now){
    if(key==="Região aproximada"&&life.dead&&life.areaAt!==now)expected=undefined;
    if(key==="Região aproximada"&&log?.area){expected=log.area.value;at=log.area.at;}
    const item=key.startsWith("Nutrição · ")?key.slice("Nutrição · ".length):null;
-   const point=item&&log?.nutrition?.value?.[item]!=null?{at:log.nutrition.at,value:log.nutrition.value[item]}:log?.[key==="Aprendizado"?"learning":key==="Causa da morte"?"cause":key==="Profissão"?"profession":key==="Nutrição"?"nutrition":key==="Tempo no jogo"?"hours":key==="Zumbis abatidos"?"kills":key==="Data da morte no jogo"?"deathEvent":"_"];
+   const learningKey=({"Revistas e livros":"reading","Vídeos":"videos","Receitas":"recipes","Receitas conhecidas":"known"})[key];
+   const sourceKey=({"Sexo":"sex","Saúde geral":"health","Sobreviventes abatidos":"survivors","Traços positivos":"positive","Traços negativos":"negative"})[key];
+   const point=sourceKey?log?.[sourceKey]:learningKey&&log?.learning?.value?.[learningKey]!=null?{at:log.learning.at,value:log.learning.value[learningKey]}:item&&log?.nutrition?.value?.[item]!=null?{at:log.nutrition.at,value:log.nutrition.value[item]}:log?.[key==="Aprendizado"?"learning":key==="Causa da morte"?"cause":key==="Profissão"?"profession":key==="Nutrição"?"nutrition":key==="Tempo no jogo"?"hours":key==="Zumbis abatidos"?"kills":key==="Data da morte no jogo"?"deathEvent":"_"];
    if(point&&(!present(expected)||typeof expected==="number"&&point.value>expected||equal(v,point.value))){expected=point.value;at=point.at;}
    if(["Registro inicial","Registro mais recente","Morte detectada","Entrada com zero horas","Estado do mapa","Arquivado","Histórico de peso","Leitura da região","Leitura nutricional","Ganho de XP","Sessões","Primeira conexão","Última conexão"].includes(key)||key.startsWith("Ganho de XP · "))expected=v;
    if(key==="Tempo conectado"&&life.seenLast!=null&&life.seenLast!==previous.get(life.id)?.seenLast)expected=life.observed;
@@ -97,6 +99,13 @@ export function auditReport(lives,received,available,online){
   delete fields["Criação"];
   for(const k of ["Causa da morte","Data da morte no jogo","Morte detectada"]){
    if(!p.dead)fields[k]={state:"Não se aplica"};
+  }
+  if(p.area&&fields["Estado do mapa"]?.state==="Sem leitura")fields["Estado do mapa"]={...fields["Leitura da região"]};
+  for(const k of ["Revistas e livros","Vídeos","Receitas"]){
+   if(fields[k]?.state==="Sem leitura")fields[k].state=p.learning?"Sem registro confirmado":"Aguardando leitura do mod";
+  }
+  for(const k of ["Traços positivos","Traços negativos"]){
+   if(fields[k]?.state==="Sem leitura")fields[k].state="Nenhum traço identificado";
   }
   const pending=Object.keys(fields).filter(k=>fields[k].state==="Divergência"||
     (critical.includes(k)&&(fields[k].state==="Sem leitura"||fields[k].state==="Parcial"||
