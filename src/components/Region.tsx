@@ -56,9 +56,9 @@ export function WorldMap({
   meeting?: boolean;
 }) {
   useEffect(() => {
-    if (!document.querySelector('script[src="/mapa.js?v=net12"]')) {
+    if (!document.querySelector('script[src="/mapa.js?v=net13"]')) {
       const js = document.createElement("script");
-      js.src = "/mapa.js?v=net12";
+      js.src = "/mapa.js?v=net13";
       document.head.appendChild(js);
     }
   }, []);
