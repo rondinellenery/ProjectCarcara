@@ -43,3 +43,4 @@ client_secret*.json
 # Pacote público gerado no build
 /public/Carcara-Setup-Jogador.zip
 /public/carcara-setup.json
+/public/gameplay.webp
