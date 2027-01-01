@@ -58,8 +58,6 @@ function Poster({
   const [art, setArt] = useState<HTMLImageElement>();
 
   const point = mode === "exact" ? p.point : undefined;
-  const [meeting, pick] = useState<[number, number]>();
-  const area = mode === "meeting" ? meeting : mode === "area" || point ? p.area : undefined;
   const needsMap = mode !== "none";
   const place = point
     ? coordinate(point) +
@@ -68,12 +66,7 @@ function Poster({
       " " +
       stamp(point.at) +
       " BRT"
-    : area
-      ? mode === "meeting"
-        ? "Área de encontro · 1 km²"
-        : "Região aproximada · 1 km²"
-      : "";
-
+    : "";
   const [busy, wait] = useState(false);
   const [population, pop] = useState<string>();
   useEffect(() => {
@@ -96,7 +89,7 @@ function Poster({
           target: p.id,
           config: revoke
             ? undefined
-            : { note, period, stats, mode, area, x: point?.x, y: point?.y, z: point?.z },
+            : { note, period, stats, mode, x: point?.x, y: point?.y, z: point?.z },
         }),
       });
       const data = await res.json();
@@ -319,17 +312,17 @@ function Poster({
       });
     } else line("CARCARÁ DO SERTÃO   /   MULTIJOGADOR", 540, 1000, 48, gold, 975);
     c.textAlign = "left";
-    if (area && base) {
+    if (point && base) {
       c.save();
       c.translate(0, -400);
       const {
         bounds: [x, y, w, h],
         image,
       } = base;
-      const cx = point ? point.x + 0.5 : area[0],
-        cy = point ? point.y + 0.5 : area[1];
+      const cx = point.x + 0.5,
+        cy = point.y + 0.5;
       if (cx >= x && cy >= y && cx < x + w && cy < y + h) {
-        const size = point ? 550 : 1750;
+        const size = 250;
         box(720, 548, 300, 216, gold);
         box(723, 551, 294, 210, ink);
         c.drawImage(
@@ -345,13 +338,11 @@ function Poster({
         );
         c.strokeStyle = paper;
         c.lineWidth = 4;
-        if (point) {
-          c.beginPath();
-          c.arc(870, 656, 11, 0, Math.PI * 2);
-          c.fillStyle = "#f21b21";
-          c.fill();
-          c.stroke();
-        } else c.strokeRect(810, 596, 120, 120);
+        c.beginPath();
+        c.arc(870, 656, 11, 0, Math.PI * 2);
+        c.fillStyle = "#f21b21";
+        c.fill();
+        c.stroke();
       }
       c.restore();
     }
@@ -402,7 +393,7 @@ function Poster({
       );
     }
     setReady(true);
-  }, [art, base, message, stats, period, mode, ticket, population, area, point]);
+  }, [art, base, message, stats, period, mode, ticket, population, point]);
   function file() {
     const bin = atob(canvas.current!.toDataURL("image/png").split(",")[1]!);
     return new File([Uint8Array.from(bin, (v) => v.charCodeAt(0))], "Carcara.png", {
@@ -471,69 +462,23 @@ function Poster({
               Localização neste convite
               <select value={mode} onChange={(e) => locate(e.target.value)}>
                 <option value="none">Ocultar localização</option>
-                <option value="area" disabled={!p.area}>
-                  Região aproximada · 1 km²
-                </option>
                 <option value="exact">Última posição registrada · ponto vermelho (1 hora)</option>
-                <option value="meeting">Escolher área de encontro</option>
               </select>
             </label>
             {mode === "exact" && !point && <EnablePoint tracking={tracking} activate={activate} />}
-            {point&&<p>{coordinate(point)} · {stamp(point.at)} · {point.source==="save"?"Salvamento, sem confirmação ao vivo":"Última leitura do jogo"}</p>}
-            {area && <WorldMap area={area} point={point} meeting={mode === "meeting"} />}
-            {mode === "meeting" && (
-              <>
-                <p>Toque em uma área para combinar o encontro. Sua posição fica oculta.</p>
-                {base ? (
-                  <div
-                    style={{ position: "relative", cursor: "crosshair" }}
-                    onClick={(e) => {
-                      const r = e.currentTarget.getBoundingClientRect(),
-                        [x, y, w, h] = base.bounds;
-                      const a = x + ((e.clientX - r.left) * w) / r.width,
-                        b = y + ((e.clientY - r.top) * h) / r.height;
-                      if (a >= 0 && b >= 0)
-                        pick([
-                          Math.floor(a / 1000) * 1000 + 500,
-                          Math.floor(b / 1000) * 1000 + 500,
-                        ]);
-                    }}
-                  >
-                    <img
-                      src={base.image.src}
-                      alt="Mapa do encontro"
-                      style={{
-                        width: "100%",
-                        display: "block",
-                        aspectRatio: base.bounds[2] / base.bounds[3],
-                      }}
-                    />
-                    {meeting && (
-                      <span
-                        style={{
-                          position: "absolute",
-                          pointerEvents: "none",
-                          border: "2px solid #ffd05c",
-                          background: "#ffb54177",
-                          left: (100 * (meeting[0] - 500 - base.bounds[0])) / base.bounds[2] + "%",
-                          top: (100 * (meeting[1] - 500 - base.bounds[1])) / base.bounds[3] + "%",
-                          width: 100000 / base.bounds[2] + "%",
-                          height: 100000 / base.bounds[3] + "%",
-                        }}
-                      />
-                    )}
-                  </div>
-                ) : (
-                  <p>Sem mapa disponível por enquanto. Você pode enviar sem localização.</p>
-                )}
-              </>
+            {point && (
+              <p>
+                {coordinate(point)} · {stamp(point.at)} ·{" "}
+                {point.source === "save"
+                  ? "Salvamento, sem confirmação ao vivo"
+                  : "Última leitura do jogo"}
+              </p>
             )}
+            {point && <WorldMap point={point} />}
             <p>
               {place
                 ? "O cartão mostra uma posição fixa. Quem receber poderá encaminhá-la."
-                : mode === "meeting"
-                  ? "Nenhuma área escolhida."
-                  : "Este convite não altera o acesso dos amigos à ficha."}
+                : "Este convite não altera o acesso dos amigos à ficha."}
             </p>
           </fieldset>
           {!ticket ? (
@@ -545,7 +490,7 @@ function Poster({
               </p>
               <button
                 className="ex-gold"
-                disabled={busy || (needsMap && !area) || (mode === "exact" && !point)}
+                disabled={busy || (needsMap && !point)}
                 onClick={() => request()}
               >
                 {busy ? "Aguarde…" : "Criar link e QR Code"}
