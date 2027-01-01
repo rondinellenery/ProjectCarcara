@@ -1,5 +1,5 @@
 import {readNutrition} from "./nutrition253.mjs";
-import {extra,jobLabels,nutritionKeys,occupation} from "./character-fields.mjs";
+import {canonicalName,recognizedTraits,extra,jobLabels,nutritionKeys,occupation} from "./character-fields.mjs";
 // Projeção privada e limitada dos dados reconhecidos no salvamento 253.
 // Não inclui BLOBs, coordenadas, IDs de terceiros ou estado inventado.
 import { DatabaseSync } from "node:sqlite";
@@ -21,11 +21,7 @@ export function privateDetail(native) {
   if(valid(f.hours,0,1e6))facts.hours=f.hours;
   if(valid(f.kills,0,1e7)&&Number.isSafeInteger(f.kills))facts.kills=f.kills;
   if(jobLabels.includes(f.profession))facts.profession=f.profession;
-  const traits=(v,allowed)=>Array.isArray(v)?allowed.filter(t=>v.includes(t)):[];
-  const positive=traits(f.positive,["Em forma","Robusto","Passos suaves","Visão de águia"]);
-  const negative=traits(f.negative,["Desorganizado","Sede elevada"]);
-  if(positive.length)facts.positive=positive;
-  if(negative.length)facts.negative=negative;
+  Object.assign(facts,recognizedTraits(["positive","negative","otherTraits"].flatMap(k=>Array.isArray(f[k])?f[k]:[])));
   const nutrition=stats(f.nutrition,nutrients,-20000,20000);
   if(Object.hasOwn(nutrition,"Peso (kg)")&&!valid(nutrition["Peso (kg)"],20,300))delete nutrition["Peso (kg)"];
   if(Object.keys(nutrition).length)facts.nutrition=nutrition;
@@ -45,6 +41,7 @@ function liveHours(path){
       if(k==="P"){current={username:v,character:n,stamp:Math.trunc(st.mtimeMs)};out.push(current);}
       if(k==="recipes"&&current&&/^\d+$/.test(v))(current.learning??={}).known=Number(v);
       if(current&&["survivors","health"].includes(k)&&v?.trim())current[k]=Number(v);
+      if(k==="traits"&&current&&v)Object.assign(current,recognizedTraits(v.split(",")));
       if(k==="sex"&&current)current.sex=v;
       if(k==="profession"&&current)current.profession=occupation(v);
       if(current&&Object.hasOwn(nutritionKeys,k)&&v?.trim()&&Number.isFinite(+v))(current.nutrition??={})[nutritionKeys[k]]=+v;
@@ -87,7 +84,7 @@ export function readPlayers(save,ids,liveFile) {
       for(const p of players){
         const h=p.detail?.facts?.hours;
         if(Number.isFinite(h)){p.gameHours=h;p.worldTimeSource="save";}
-        const matches=live.filter(x=>x.username===p.username&&x.character===p.character);
+        const matches=live.filter(x=>x.username===p.username&&canonicalName(p.character)&&canonicalName(x.character)===canonicalName(p.character));
         if(p.dead===false&&verifiedAliases.includes(p.username)&&players.filter(x=>x.username===p.username&&x.dead===false).length===1&&matches.length===1){
           const add=extra(matches[0]);
           p.liveStamp=matches[0].stamp;
