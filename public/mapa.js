@@ -1,4 +1,4 @@
-// One viewer for private sheets and immutable invitations. No remote tile requests.
+// One viewer for private sheets and immutable invitations. Third-party map loads only after a deliberate click.
 if (!customElements.get("carcara-mapa"))
   customElements.define(
     "carcara-mapa",
@@ -12,6 +12,14 @@ if (!customElements.get("carcara-mapa"))
     .shell{background:#141914;border:1px solid #525640}
     .shell:fullscreen{display:flex;flex-direction:column}
     .shell:fullscreen .view{flex:1}
+    [hidden]{display:none!important}
+    .detail{padding:10px;border-bottom:1px solid #525640}
+    .detail p{padding:6px 0;font-size:13px}
+    .detail button{background:#ffca55;color:#141914}
+    .detail a{margin:0 0 0 4px}
+    .external{height:clamp(460px,72dvh,900px)}
+    .shell:fullscreen .external{flex:1;height:auto}
+    iframe{width:100%;height:100%;border:none;display:block}
     .view{height:clamp(270px,45vh,490px);position:relative;overflow:hidden;touch-action:none;cursor:grab;user-select:none}
     .view:active{cursor:grabbing}
     img,i{position:absolute;pointer-events:none;max-width:none}
@@ -24,10 +32,18 @@ if (!customElements.get("carcara-mapa"))
     p{margin:0;padding:8px 12px;color:#cfdbc0}
     a{display:inline-block;color:#ffda73;margin:8px 10px 0;text-decoration:none}
    </style>
-   <div class="shell"><div class="view" tabindex="0" aria-label="Mapa do jogo. Use as setas para mover e mais ou menos para ampliar ou reduzir."><img alt="Mapa do servidor" draggable="false"><i hidden></i><output hidden></output></div>
+   <div class="shell">
+    <div class="detail">
+      <button type="button" class="toggle">Ver mapa detalhado B42</button>
+      <a target="_blank" rel="noopener noreferrer">Abrir em outra aba ↗</a>
+      <p class="explain"></p>
+      <button type="button" hidden class="newpos">Ver posição atualizada</button><p class="hint" hidden>Se o mapa não aparecer, use “Abrir em outra aba”. Para ver a marcação do portal, volte ao mapa local.</p>
+    </div>
+    <div class="external" hidden></div>
+    <div class="view" tabindex="0" aria-label="Mapa do jogo. Use as setas para mover e mais ou menos para ampliar ou reduzir."><img alt="Mapa do servidor" draggable="false"><i hidden></i><output hidden></output></div>
    <nav><button type="button" aria-label="Aproximar">＋</button><button type="button" aria-label="Afastar">−</button><button type="button">Centralizar</button><button type="button">Mundo</button><button type="button">Tela cheia</button></nav>
    <p role="status">Carregando o mapa…</p>
-   <div class="detail" hidden><a target="_blank" rel="noopener noreferrer">Abrir mapa detalhado B42 ↗</a><p>Ao abrir, você envia X e Y ao Project Zomboid Map. Escolha o andar no mapa externo.</p></div></div>`;
+   </div>`;
       }
       attributeChangedCallback() {
         this.refresh?.();
@@ -42,9 +58,9 @@ if (!customElements.get("carcara-mapa"))
           img = $("img"),
           pin = $("i"),
           bar = $("output"),
-          status = $("p"),
+          status = $("p[role=status]"),
           shell = $(".shell");
-        const keys = root.querySelectorAll("button"),
+        const keys = root.querySelectorAll("nav button"),
           base = this.getAttribute("base") || "/api/mapa-mundo";
         const ac = new AbortController(),
           { signal } = ac;
@@ -99,6 +115,33 @@ if (!customElements.get("carcara-mapa"))
           if (reset) k = Math.min(v.clientWidth, v.clientHeight) / (pin.className ? 420 : 1500);
           draw();
         }
+        const panel = $(".external"),
+          toggle = $(".toggle"),
+          link = $("a"),
+          hint = $(".hint");
+        let target = "",
+          previousKind = "";
+        const update = $(".newpos");
+        update.onclick = () => showExternal(true);
+        function showExternal(open) {
+          panel.replaceChildren();
+          update.hidden = true;
+          panel.hidden = hint.hidden = !open;
+          v.hidden = status.hidden = open;
+          for (const key of [...keys].slice(0, 4)) key.hidden = open;
+          toggle.textContent = open ? "Voltar ao mapa local" : "Ver mapa detalhado B42";
+          toggle.setAttribute("aria-expanded", String(open));
+          if (!open || !target) return;
+          const frame = document.createElement("iframe");
+          frame.title = "Project Zomboid Map · Build 42";
+          frame.referrerPolicy = "no-referrer";
+          frame.allowFullscreen = true;
+          frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-pointer-lock");
+          frame.src = target;
+          panel.appendChild(frame);
+        }
+        toggle.onclick = () => showExternal(panel.hidden);
+        showExternal(false);
         this.refresh = () => {
           const a = Number(this.getAttribute("x")),
             b = Number(this.getAttribute("y")),
@@ -107,9 +150,26 @@ if (!customElements.get("carcara-mapa"))
           X = a + (exact ? 0.5 : 0);
           Y = b + (exact ? 0.5 : 0);
           pin.className = exact ? "pin" : "";
-          $(".detail").hidden = !exact;
-          if (exact) $("a").href = "https://projectzomboidmap.com/?" + a + "x" + b;
-          else $("a").removeAttribute("href");
+          const kind = this.getAttribute("kind");
+          const valid =
+            ["area", "exact", "meeting"].includes(kind) &&
+            ["x", "y"].every((k) => this.hasAttribute(k) && /^\d+$/.test(this.getAttribute(k))) &&
+            [a, b].every(
+              (n) => Number.isSafeInteger(n) && n >= 0 && n < 151000 && (exact || n % 1000 === 500),
+            );
+          const next = valid ? "https://projectzomboidmap.net/#" + a + "x" + b + "x12" : "";
+          if (!valid || kind !== previousKind) showExternal(false);
+          else if (!panel.hidden) update.hidden = panel.firstChild?.src === next;
+          previousKind = kind;
+          target = next;
+          $(".detail").hidden = !valid;
+          if (valid) link.href = target;
+          else link.removeAttribute("href");
+          $(".explain").textContent =
+            "Ao abrir, projectzomboidmap.net recebe " +
+            (exact
+              ? "a posição registrada (X " + a + ", Y " + b + ")."
+              : "apenas o centro da área de " + (kind === "meeting" ? "encontro." : "1 km²."));
           if (!ready) return;
           pin.hidden = X < x || Y < y || X >= x + w || Y >= y + h;
           status.textContent = pin.hidden
@@ -210,6 +270,7 @@ if (!customElements.get("carcara-mapa"))
         const observer = new ResizeObserver(draw);
         observer.observe(v);
         this.clean = () => {
+          showExternal(false);
           ac.abort();
           clearTimeout(timer);
           observer.disconnect();
