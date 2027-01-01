@@ -130,7 +130,9 @@ export function clearArchive(uid,sid){
 export const groups=["traits","progress","health","nutrition"];
 export function sharing(uid){
   const r=db.prepare("SELECT body FROM bridge_sharing WHERE uid=?").get(uid);
-  return r?parse(r.body):{enabled:false,allCharacters:true,lifeIds:[],fields:[]};
+  const config=r?parse(r.body):{enabled:false,allCharacters:true,lifeIds:[],fields:[]};
+  if(config.location!=="exact"||!config.track)delete config.location;
+  return config;
 }
 export function saveSharing(uid,config){
   const link=db.prepare("SELECT sid FROM bridge_links WHERE uid=?").get(uid);
@@ -140,7 +142,7 @@ export function saveSharing(uid,config){
   const settings={enabled:config.enabled,allCharacters:config.allCharacters,lifeIds:[...new Set(config.lifeIds)],fields:[...new Set(config.fields)]};
   if(config.track===true)settings.track=true;
   else db.prepare("UPDATE trips SET point=NULL WHERE sid=?").run(link.sid);
-  if(config.enabled&&(config.location==="area"||config.location==="exact"&&settings.track))settings.location=config.location;
+  if(config.enabled&&(config.location==="exact"&&settings.track))settings.location=config.location;
   db.prepare("INSERT OR REPLACE INTO bridge_sharing VALUES(?,?)").run(uid,JSON.stringify(settings));
   return true;
 }
@@ -156,7 +158,7 @@ export function visitFriend(uid,target){
     const out={id:p.id,character:p.character,dead:p.dead,archived:p.archived,firstSeen:p.firstSeen,lastSeen:p.lastSeen};
     if(config.location){
       const loc=trip(link.sid,p.id);
-      if(loc.area||p.area)out.area=loc.area||p.area;
+
       if(config.location==="exact"&&config.track&&loc.point)out.point=loc.point;
     }
     if(config.fields.includes("traits")&&p.sex)out.sex=p.sex;
