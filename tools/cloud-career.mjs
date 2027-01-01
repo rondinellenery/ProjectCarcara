@@ -42,7 +42,13 @@ function liveHours(path){
       if(k==="recipes"&&current&&/^\d+$/.test(v))(current.learning??={}).known=Number(v);
       if(current&&["survivors","health"].includes(k)&&v?.trim())current[k]=Number(v);
       if(k==="traits"&&current&&v)Object.assign(current,recognizedTraits(v.split(",")));
-      if(k==="tile"&&current&&/^\d+,\d+,-?\d+$/.test(v))current.tile=v.split(",").map(Number);
+      if(k==="tile"&&current&&typeof v==="string"){
+        const parts=v.split(",").map(n=>n.trim());
+        if(parts.length===3&&parts.every(n=>/^-?\d+(?:\.\d+)?$/.test(n))){
+          const [x,y,z]=parts.map(n=>Math.floor(Number(n)));
+          if(x>=0&&y>=0&&x<151000&&y<151000&&z>=-32&&z<=64)current.tile=[x,y,z];
+        }
+      }
       if(k==="sex"&&current)current.sex=v;
       if(k==="profession"&&current)current.profession=occupation(v);
       if(current&&Object.hasOwn(nutritionKeys,k)&&v?.trim()&&Number.isFinite(+v))(current.nutrition??={})[nutritionKeys[k]]=+v;
