@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import type { Life } from "./Career";
-import { coordinate, stamp } from "./Region";
+import { EnablePoint, WorldMap, type Consent, coordinate, stamp } from "./Region";
 import { quantity } from "../lib/measurements";
 import QRCode from "qrcode-terminal/vendor/QRCode/index.js";
 import "./invite.css";
@@ -37,7 +37,15 @@ type Ticket = {
     story?: string;
   };
 };
-function Poster({ life: p, close, uid }: { life: Life; close: () => void; uid: string }) {
+function Poster({
+  life,
+  close,
+  uid,
+  tracking,
+  activate,
+}: Consent & { life: Life; close: () => void; uid: string }) {
+  const [ticket, setTicket] = useState<Ticket & { snapshot: Life }>();
+  const p = ticket?.snapshot ?? life;
   const dialog = useRef<HTMLDialogElement>(null),
     canvas = useRef<HTMLCanvasElement>(null);
   const [period, choose] = useState<"life" | "today" | "week">("week"),
@@ -51,7 +59,7 @@ function Poster({ life: p, close, uid }: { life: Life; close: () => void; uid: s
 
   const point = mode === "exact" ? p.point : undefined;
   const [meeting, pick] = useState<[number, number]>();
-  const area = mode === "meeting" ? meeting : mode !== "none" ? p.area : undefined;
+  const area = mode === "meeting" ? meeting : mode === "area" || point ? p.area : undefined;
   const needsMap = mode !== "none";
   const place = point
     ? coordinate(point) +
@@ -61,13 +69,11 @@ function Poster({ life: p, close, uid }: { life: Life; close: () => void; uid: s
       stamp(point.at) +
       " BRT"
     : area
-      ? (mode === "meeting" ? "Encontro · setor " : "Setor ") +
-        (Math.floor(area[0] / 1000) + 1) +
-        " / " +
-        (Math.floor(area[1] / 1000) + 1) +
-        " · área de 1 km²"
+      ? mode === "meeting"
+        ? "Área de encontro · 1 km²"
+        : "Região aproximada · 1 km²"
       : "";
-  const [ticket, setTicket] = useState<Ticket>();
+
   const [busy, wait] = useState(false);
   const [population, pop] = useState<string>();
   useEffect(() => {
@@ -104,7 +110,7 @@ function Poster({ life: p, close, uid }: { life: Life; close: () => void; uid: s
         return;
       }
       if (!data.link?.startsWith(location.origin + "/convite/")) throw Error();
-      setTicket(data);
+      setTicket({ ...data, snapshot: p });
     } catch {
       say("Não foi possível confirmar a operação. Confira a conexão e tente novamente.");
     } finally {
@@ -342,7 +348,7 @@ function Poster({ life: p, close, uid }: { life: Life; close: () => void; uid: s
         if (point) {
           c.beginPath();
           c.arc(870, 656, 11, 0, Math.PI * 2);
-          c.fillStyle = "#ef4328";
+          c.fillStyle = "#f21b21";
           c.fill();
           c.stroke();
         } else c.strokeRect(810, 596, 120, 120);
@@ -396,7 +402,7 @@ function Poster({ life: p, close, uid }: { life: Life; close: () => void; uid: s
       );
     }
     setReady(true);
-  }, [art, base, message, stats, period, mode, ticket, population]);
+  }, [art, base, message, stats, period, mode, ticket, population, area, point]);
   function file() {
     const bin = atob(canvas.current!.toDataURL("image/png").split(",")[1]!);
     return new File([Uint8Array.from(bin, (v) => v.charCodeAt(0))], "Carcara.png", {
@@ -466,17 +472,17 @@ function Poster({ life: p, close, uid }: { life: Life; close: () => void; uid: s
               <select value={mode} onChange={(e) => locate(e.target.value)}>
                 <option value="none">Ocultar localização</option>
                 <option value="area" disabled={!p.area}>
-                  Só o setor de 1 km
+                  Região aproximada · 1 km²
                 </option>
-                <option value="exact" disabled={!p.point}>
-                  Ponto exato registrado
-                </option>
-                <option value="meeting">Escolher setor de encontro</option>
+                <option value="exact">Posição exata · ponto vermelho (1 hora)</option>
+                <option value="meeting">Escolher área de encontro</option>
               </select>
             </label>
+            {mode === "exact" && !point && <EnablePoint tracking={tracking} activate={activate} />}
+            {area && <WorldMap area={area} point={point} meeting={mode === "meeting"} />}
             {mode === "meeting" && (
               <>
-                <p>Toque em um setor para combinar o encontro. Sua posição fica oculta.</p>
+                <p>Toque em uma área para combinar o encontro. Sua posição fica oculta.</p>
                 {base ? (
                   <div
                     style={{ position: "relative", cursor: "crosshair" }}
@@ -525,21 +531,20 @@ function Poster({ life: p, close, uid }: { life: Life; close: () => void; uid: s
               {place
                 ? "O cartão mostra uma posição fixa. Quem receber poderá encaminhá-la."
                 : mode === "meeting"
-                  ? "Nenhum setor escolhido."
-                  : p.point
-                    ? "Este convite não altera o acesso dos amigos à ficha."
-                    : "Para habilitar o ponto, ative a posição exata no painel de compartilhamento e aguarde uma leitura."}
+                  ? "Nenhuma área escolhida."
+                  : "Este convite não altera o acesso dos amigos à ficha."}
             </p>
           </fieldset>
           {!ticket ? (
             <>
               <p>
-                Quem tiver o link verá os dados escolhidos por {point ? "1 hora" : "7 dias"}. O QR
-                Code aparecerá no cartão ao criar o link.
+                Quem tiver o link verá os dados escolhidos por{" "}
+                {mode === "exact" ? "1 hora" : "7 dias"}. O QR Code aparecerá no cartão ao criar o
+                link.
               </p>
               <button
                 className="ex-gold"
-                disabled={busy || (mode === "meeting" && !meeting)}
+                disabled={busy || (needsMap && !area) || (mode === "exact" && !point)}
                 onClick={() => request()}
               >
                 {busy ? "Aguarde…" : "Criar link e QR Code"}
@@ -621,7 +626,13 @@ function Poster({ life: p, close, uid }: { life: Life; close: () => void; uid: s
     </dialog>
   );
 }
-export function Invite({ life, map, uid }: { life: Life; map: () => void; uid: string }) {
+export function Invite({
+  life,
+  map,
+  uid,
+  tracking,
+  activate,
+}: Consent & { life: Life; map: () => void; uid: string }) {
   const [snap, set] = useState<Life>();
   return (
     <div className="ex-bar">
@@ -629,7 +640,15 @@ export function Invite({ life, map, uid }: { life: Life; map: () => void; uid: s
         Convidar para jogar ↗
       </button>
       <button onClick={map}>Meu mapa</button>
-      {snap && <Poster uid={uid} life={snap} close={() => set(undefined)} />}
+      {snap && (
+        <Poster
+          uid={uid}
+          life={life}
+          tracking={tracking}
+          activate={activate}
+          close={() => set(undefined)}
+        />
+      )}
     </div>
   );
 }
