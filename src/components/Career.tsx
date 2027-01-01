@@ -629,9 +629,9 @@ export function Career({
           <>
             {([["reading","Livros e revistas"],["videos","Fitas VHS · trechos reconhecidos"],["recipes","Receitas conhecidas"]] as const).map(([key,title])=>{
               const entries=p.learning?.[key];
-              if (!entries?.length && !(key==="recipes" && p.learning?.known)) return null;
+              if (!entries?.length && !(key==="recipes" && p.learning?.known!=null)) return null;
               return <Panel key={key} icon={BookOpen} title={title}>
-                {key==="recipes" && !!p.learning?.known && <p>{fmt(p.learning.known)} conhecidas, incluindo as iniciais.</p>}
+                {key==="recipes" && p.learning?.known!=null && <p>{fmt(p.learning.known)} conhecidas, incluindo as iniciais.</p>}
                 <ul className="cr-learning">{entries?.map(t=><li key={t}>{t}</li>)}</ul>
               </Panel>;
             })}
@@ -639,7 +639,7 @@ export function Career({
               <Bars items={p.gains} sort unit=" XP" />
             </Panel>}
             {!p.learning?.reading?.length && !p.learning?.videos?.length &&
-             !p.learning?.recipes?.length && !p.learning?.known && !Object.keys(p.gains||{}).length &&
+             !p.learning?.recipes?.length && p.learning?.known==null && !Object.keys(p.gains||{}).length &&
              <Panel icon={BookOpen} title="Aprendizado">
                <p>{p.learning ? "Ainda não há leituras, fitas ou ganhos de XP identificados nesta vida." : "O servidor ainda não enviou o histórico de leitura e de fitas desta vida."}</p>
                <button onClick={()=>go(3)}>Ver habilidades atuais <ChevronRight /></button>
