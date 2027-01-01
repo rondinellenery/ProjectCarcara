@@ -5,28 +5,70 @@ local function read(f)
  if ok then return v end
 end
 local function clean(v)
- return tostring(v or ""):gsub("[%c]"," ")
+ return (tostring(v or ""):gsub("[%c]"," "))
+end
+-- CarcaraLeitura 3. Escrita local, sem mensagens de rede.
+local function displayName(p)
+ local d=read(function() return p:getDescriptor() end)
+ local first=read(function() return d:getForename() end) or read(function() return p:getForename() end)
+ local last=read(function() return d:getSurname() end) or read(function() return p:getSurname() end)
+ if first and last then return (clean(first.." "..last):gsub("%s+"," "):gsub("^ ",""):gsub(" $","")) end
+end
+local function sex(p)
+ local v=read(function() return p:isFemale() end)
+ if v==nil then v=read(function() return p:getDescriptor():isFemale() end) end
+ if v==true then return "Feminino" elseif v==false then return "Masculino" end
+end
+local function traitIds(p)
+ local t=read(function() return p:getCharacterTraits():getKnownTraits() end) or read(function() return p:getTraits() end)
+ if not t then return "" end
+ local ids={}
+ for i=0,math.min(59,t:size()-1) do
+  local item=t:get(i)
+  local id=read(function() return item:getId() end) or item
+  local s=string.lower(tostring(id)):gsub("^base:","")
+  if #s<=48 and s:match("^[a-z][a-z0-9_]+$") then table.insert(ids,s) end
+ end
+ return table.concat(ids,",")
+end
+local profileCache=setmetatable({},{__mode="k"})
+local function persist(p,user,name,values)
+ local sid=tostring(p:getSteamID())
+ if #sid~=17 or not sid:match("^7656%d+$") then return end
+ local at=getTimestampMs()
+ local payload=table.concat({sid,(clean(user)),(clean(name)),values.sex or "",values.health or "",values.survivors or "",values.recipes or "",values.traits or ""},"\t")
+ local prev=profileCache[p]
+ if prev and prev.body==payload and at-prev.at<300000 then return end
+ local f=getFileWriter("carcara-vidas.tsv",true,true)
+ if f then
+  f:write("P3\t"..string.format("%.0f",at).."\t"..payload.."\n")
+  f:close()
+  profileCache[p]={body=payload,at=at}
+ end
 end
 local function capture()
  local players=getOnlinePlayers()
  local out={"CARCARA1"}
  for i=0,players:size()-1 do
   local p=players:get(i)
-  local name=read(function() return p:getDescriptor():getForename().." "..p:getDescriptor():getSurname() end)
+  local name=displayName(p)
   local user=read(function() return p:getUsername() end)
   if name and user then
    table.insert(out,"P\t"..clean(user).."\t"..clean(name))
+   local values={}
    local function emit(k,f)
     local v=read(f)
-    if v~=nil then table.insert(out,k.."\t"..clean(v)) end
+    if v~=nil then values[k]=clean(v);table.insert(out,k.."\t"..clean(v)) end
    end
    emit("recipes",function() return p:getKnownRecipes():size() end)
    emit("hours",function() return p:getHoursSurvived() end)
    emit("kills",function() return p:getZombieKills() end)
    emit("survivors",function() return p:getSurvivorKills() end)
    emit("profession",function() return p:getDescriptor():getProfession() end)
-   emit("sex",function() if p:isFemale() then return "Feminino" else return "Masculino" end end)
+   emit("sex",function() return sex(p) end)
+   emit("traits",function() return traitIds(p) end)
    emit("health",function() return p:getBodyDamage():getOverallBodyHealth() end)
+   pcall(persist,p,user,name,values)
    for _,key in ipairs({"Weight","Calories","Proteins","Carbohydrates","Lipids"}) do
     emit(key,function() local n=p:getNutrition();return n["get"..key](n) end)
    end
@@ -52,7 +94,22 @@ local function capture()
  local f=getFileWriter("carcara-observado.txt",true,false)
  if f then f:write(table.concat(out,"\n").."\nEND\n");f:close() end
 end
-local function tick() pcall(capture) end
+local lastCapture=0
+local function tick()
+ local ok=pcall(capture)
+ if not ok then print("[CarcaraLeitura 3] Falha na captura do perfil") end
+ lastCapture=read(function() return getTimestampMs() end) or lastCapture
+end
+if Events.OnTick then
+ local frames=0
+ Events.OnTick.Add(function()
+  frames=frames+1
+  if frames<60 then return end
+  frames=0
+  local now=read(function() return getTimestampMs() end)
+  if now and now-lastCapture>=20000 then tick() end
+ end)
+end
 Events.EveryOneMinute.Add(tick)
 if Events.OnPlayerDeath then Events.OnPlayerDeath.Add(tick) end
 if Events.OnZombieDead then
@@ -67,10 +124,11 @@ end
 -- no mesmo intervalo. Um agressor antigo isolado não identifica uma causa.
 local hit=setmetatable({},{__mode="k"})
 local function identity(p)
- local d=p:getDescriptor()
+ local name=displayName(p)
+ if not name then return nil end
  local sid=tostring(p:getSteamID())
  if #sid~=17 or not sid:match("^%d+$") then return nil end
- return sid,clean(p:getUsername()),clean(d:getForename().." "..d:getSurname())
+ return sid,clean(p:getUsername()),name
 end
 if Events.OnWeaponHitCharacter then
  Events.OnWeaponHitCharacter.Add(function(attacker,victim)
@@ -131,7 +189,8 @@ end) end
 local catalog,books
 local previous=setmetatable({},{__mode="k"})
 local function videoCatalog()
- local rm=read(function() return getRecordedMedia() end) or getZomboidRadio():getRecordedMedia()
+ local rm=read(function() return getRecordedMedia() end) or read(function() return getZomboidRadio():getRecordedMedia() end)
+ if not rm then return end
  local data=rm:getAllMediaForType(1)
  local rows,owner={},{}
  for i=0,data:size()-1 do
@@ -189,7 +248,7 @@ local function learning(p)
  books=books or read(literature)
  for _,b in ipairs(books or {}) do
   local n=read(function() return p:getAlreadyReadPages(b.id) end)
-  if n and n>0 then tag("B",b.title) end
+  if type(n)=="number" and n>0 then tag("B",b.title) end
  end
  catalog=catalog or read(videoCatalog)
  for _,v in ipairs(catalog or {}) do
