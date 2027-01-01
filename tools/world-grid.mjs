@@ -64,7 +64,7 @@ export async function renderWorld(file) {
     ymin=Math.min(ymin,y);ymax=Math.max(ymax,y);
   }
   const bounds=[(xmin-1)*size,(ymin-1)*size,(xmax-xmin+3)*size,(ymax-ymin+3)*size];
-  for(const side of [2048,1536,1024,768]){
+  for(const side of [4096,3072,2048,1536,1024,768]){
     const grid=Buffer.alloc(side*side);
     const set=(x,y,c)=>{if(x>=0&&x<side&&y>=0&&y<side)grid[y*side+x]=c};
     for(const [i,layer] of shapes.entries())for(const [x,y,pairs] of layer){
@@ -93,7 +93,7 @@ export async function renderWorld(file) {
       }
     }
     const pixels=deflateSync(grid).toString("base64");
-    if(pixels.length<900000)return {bounds,side,pixels};
+    if(pixels.length<4000000)return {bounds,side,pixels};
   }
   throw Error("Mapa acima do limite.");
 }
