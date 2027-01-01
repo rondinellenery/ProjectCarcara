@@ -351,7 +351,7 @@ test("auditoria contínua sem --once: zero, perda de leitura, retorno, atraso e 
  const full={...p,nutrition:{"Peso (kg)":80,"Proteínas (g)":0,"Carboidratos (g)":0,"Gorduras (g)":0,Calorias:0},gameHours:1,worldTimeSource:"save",gameKills:0,detail:{xp:{"Força":10,"Condicionamento":0},levels:{"Força":1}}};
  const kills="Zumbis abatidos";
  let report=await push([full]);
- assert.deepEqual(report.rows[0].pending,["Região aproximada","Sexo","Tempo conectado","Profissão","Saúde"]);
+ assert.deepEqual(report.rows[0].pending,["Região aproximada","Sexo","Saúde geral","Sobreviventes abatidos","Receitas conhecidas","Tempo conectado","Profissão","Saúde"]);
  assert.equal(report.rows[0].fields[kills].state,"Atualizado");
  assert.equal(report.rows[0].fields["XP · Condicionamento"].state,"Atualizado");
  report=await push([full]);
@@ -362,7 +362,7 @@ test("auditoria contínua sem --once: zero, perda de leitura, retorno, atraso e 
  assert.equal(report.rows[0].fields[kills].at,at);
  assert.equal(report.rows[0].fields[kills].state,"Preservado");
  assert.equal((await push(null)).available,false);
- assert.deepEqual((await push([full])).rows[0].pending,["Região aproximada","Sexo","Tempo conectado","Profissão","Saúde"]);
+ assert.deepEqual((await push([full])).rows[0].pending,["Região aproximada","Sexo","Saúde geral","Sobreviventes abatidos","Receitas conhecidas","Tempo conectado","Profissão","Saúde"]);
  db.prepare("UPDATE bridge_sheet SET received=1 WHERE sid=?").run(id);
  assert.equal((await read()).stale,true);
  const stamp=Date.now();
@@ -655,4 +655,37 @@ test("amostras Lua verificadas medem conexão sem nomes UDP; mesma amostra não 
  assert.equal(await push(now-20000),0);
  assert.equal(await push(now-20000),0);
  assert.equal(await push(now-5000),15);
+});
+
+test("CarcaraLeitura 3 recupera perfil, zero e traços sem cruzar vidas",async()=>{
+ const {details}=await import("./character-events.mjs");
+ const {mkdirSync,writeFileSync}=await import("node:fs");
+ const a=session("perfil3"),id="76561198000008876",root=join(dir,"profile3");
+ db.prepare("INSERT INTO bridge_links VALUES(?,?,?)").run(a.id,id,Date.now());
+ const push=async(character,events=[])=>{
+  const p={username:"abc",slot:"2",character,dead:false,area:[1500,2500]};
+  const res=await post("/api/coleta",{reading:null,sheets:[{sid:id,players:[p],events}]},{authorization:"Bearer "+token});
+  assert.equal(res.status,200);
+  return (await (await player(a,{action:"read"})).json()).career.lives.find(l=>!l.archived);
+ };
+ await push("Lia  Souza");
+ mkdirSync(join(root,"Lua"),{recursive:true});
+ const t=Date.now();
+ writeFileSync(join(root,"Lua","carcara-vidas.tsv"),["P3",t,id,"abc","Lia Souza","Feminino",82.5,0,0,"strong,smoker,ignore"].join("\t"));
+ const events=details(root).bySteam.get(id);
+ const p=await push("Lia  Souza",events);
+ assert.equal(p.health,82.5);assert.equal(p.survivors,0);assert.equal(p.sex,"Feminino");
+ assert.deepEqual(p.learning,{known:0});assert.deepEqual(p.positive,["Forte"]);assert.deepEqual(p.negative,["Fumante"]);
+ assert.equal((await push("Lia  Souza")).health,82.5);
+ const next=await push("Outra",events);assert.equal(next.sex,undefined);assert.equal(next.learning,undefined);
+});
+test("CarcaraLeitura 3 exige personagem único e arquivo recente, aceita espaço duplo",async()=>{
+ const {writeFileSync,utimesSync}=await import("node:fs");
+ const save=join(dir,"v3.db"),file=join(dir,"observado3.txt"),game=new DatabaseSync(save);
+ game.exec("CREATE TABLE networkPlayers(steamid TEXT,name TEXT,username TEXT,isDead INTEGER)");
+ game.prepare("INSERT INTO networkPlayers VALUES(?,?,?,0)").run(sid,"Lia  Souza","abc");game.close();
+ writeFileSync(file,"CARCARA1\nP\tabc\tLia Souza\nhealth\t0\nsurvivors\t0\nrecipes\t0\ntraits\tbrave,slowreader\nEND");
+ const p=readPlayers(save,[sid],file)[0].players[0];assert.equal(p.health,0);assert.equal(p.survivors,0);
+ assert.deepEqual(p.positive,["Corajoso"]);assert.equal(p.learning.known,0);
+ utimesSync(file,1,1);assert.equal(readPlayers(save,[sid],file)[0].players[0].health,undefined);
 });
