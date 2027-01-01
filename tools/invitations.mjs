@@ -164,7 +164,7 @@ export function landing(code, status) {
       escape(c.geo.y) +
       '" kind="' +
       escape(c.geo.kind) +
-      '"></carcara-mapa><script defer src="/mapa.js?v=net12"></script>'
+      '"></carcara-mapa><script defer src="/mapa.js?v=net13"></script>'
     : "";
 
   const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -197,7 +197,7 @@ export function landing(code, status) {
       "Cache-Control": "private, no-store",
       "Referrer-Policy": "no-referrer",
       "Content-Security-Policy":
-        "default-src 'none'; script-src 'self'; connect-src 'self'; frame-src https://projectzomboidmap.net; img-src 'self'; font-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+        "default-src 'none'; script-src 'self'; connect-src 'self'; frame-src 'none'; img-src 'self'; font-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
     },
   });
 }
