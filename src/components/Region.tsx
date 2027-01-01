@@ -59,9 +59,9 @@ export function WorldMap({
   owner?: boolean;
 }) {
   useEffect(() => {
-    if (!document.querySelector('script[src="/mapa.js?v=pos14"]')) {
+    if (!document.querySelector('script[src="/mapa.js?v=pos15"]')) {
       const js = document.createElement("script");
-      js.src = "/mapa.js?v=pos14";
+      js.src = "/mapa.js?v=pos15";
       document.head.appendChild(js);
     }
   }, []);
