@@ -73,8 +73,19 @@ function sheet(uid) {
   const players=allLives.length?lives.map(p=>({username:p.username,character:p.character,dead:p.dead,id:p.id,firstSeen:p.firstSeen,lastSeen:p.lastSeen,archived:p.archived})):records?.map(basic)??null;
   const career=buildCareer(lives);
   const aliases=status?.names&&fresh?JSON.parse(db.prepare("SELECT body FROM bridge_aliases WHERE sid=?").get(link.sid)?.body||"[]"):[];
+  const trackingEnabled=tracking(link.sid);
   for(const l of career?.lives||[]){
     Object.assign(l,trip(link.sid,l.id));
+    if(trackingEnabled&&!l.point){
+      const row=records?.find(p=>p.username===l.username&&p.character===l.character&&p.dead===l.dead);
+      l.pointNotice=l.archived||l.dead?"Esta vida terminou sem um ponto exato confirmado.":
+        !fresh?"Sem envio recente do coletor. Confira se o coletor está em execução no PC do servidor.":
+        !records?"O coletor não conseguiu ler o banco de personagens.":
+        !row?"O personagem não veio na última leitura do servidor.":
+        row.mapIssue==="alias"?"O jogo ainda não confirmou um vínculo único entre este usuário e a Steam.":
+        row.mapIssue==="missing"?"O coletor enviou a ficha sem coordenadas. Confira a instalação do coletor e do CarcaraLeitura no servidor.":
+        "Aguardando a primeira posição confirmada desta vida.";
+    }
     if(!l.archived&&l.dead===false&&aliases.includes(l.username)&&status?.names?.includes(l.username)&&
        records?.filter(p=>p.username===l.username&&p.dead===false).length===1&&
        records.some(p=>p.username===l.username&&p.character===l.character&&p.dead===false))l.online=true;
@@ -173,6 +184,17 @@ export async function handleBridge(req,send=fetch) {
           ensureArchive(sid);
           const restored=protect(sid);
           const p=players===null?null:players.map(x=>({...basic(x),...extra(x),...(["version","empty","user","layout","range","ambiguous","saved","live"].includes(x.nutritionStatus)?{nutritionStatus:x.nutritionStatus}:{}),...(Array.isArray(x.area)&&x.area.length===2&&x.area.every(v=>Number.isSafeInteger(v)&&v>=500&&v<=150500&&v%1000===500)?{area:x.area}:{}),...(Number.isSafeInteger(x.gameKills)&&x.gameKills>=0&&x.gameKills<=1e7?{gameKills:x.gameKills}:{}),detail:privateDetail(x.detail),...(Number.isFinite(x.gameHours)&&x.gameHours>=0&&x.gameHours<=1e6&&["live","save"].includes(x.worldTimeSource)?{gameHours:x.gameHours,worldTimeSource:x.worldTimeSource}:{})}));
+          if(p&&tracking(sid))for(const [i,item] of p.entries()){
+            const sourcePlayer=players[i];
+            if(!verifiedAliases?.includes(item.username))item.mapIssue="alias";
+            else if(!sourcePlayer.point)item.mapIssue="missing";
+            // A Lua file time and the send time share the collector's clock.
+            const sent=payload.sentAt??(Number.isFinite(payload.reading?.at)&&Number.isSafeInteger(age)?Math.round(payload.reading.at+age):null);
+            if(sourcePlayer.point?.source==="live"&&Number.isSafeInteger(sent)&&Number.isSafeInteger(sourcePlayer.liveStamp)&&Math.abs(sent-now)>5000){
+              const elapsed=sent-sourcePlayer.liveStamp;
+              sourcePlayer.liveStamp=elapsed>=-1000&&elapsed<=45000?now-Math.max(0,elapsed):null;
+            }
+          }
           const raw=JSON.stringify(p);
           db.prepare("INSERT OR REPLACE INTO bridge_sheet VALUES(?,?,?)").run(sid,raw,now);
           if(verifiedAliases)db.prepare("INSERT OR REPLACE INTO bridge_aliases VALUES(?,?,?)").run(sid,JSON.stringify([...new Set(verifiedAliases)]),now);
