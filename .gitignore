@@ -39,3 +39,7 @@ dist-ssr
 google.json
 client_secret*.json
 *.sqlite*
+
+# Pacote público gerado no build
+/public/Carcara-Setup-Jogador.zip
+/public/carcara-setup.json
