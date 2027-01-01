@@ -42,7 +42,7 @@ function Game() {
   const sheet = useQuery({
     queryKey: key,
     queryFn: () => request({ action: "read" }, userId),
-    refetchInterval: 30000,
+    refetchInterval: (q) => q.state.data?.sharing?.track ? 10000 : 30000,
     retry: false,
   });
   const update = useMutation({
