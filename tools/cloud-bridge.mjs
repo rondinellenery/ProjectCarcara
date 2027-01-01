@@ -1,3 +1,4 @@
+import {setupInvites,landing,issue,revoke,forgetPoints} from "./invitations.mjs";
 import {startMonitor,protect,review,monitorStatus,pending} from "./monitor.mjs";
 import {worldImage} from "./world-image.mjs";
 import {extra} from "./character-fields.mjs";
@@ -33,6 +34,7 @@ CREATE TABLE IF NOT EXISTS bridge_notes(id INTEGER PRIMARY KEY,uid TEXT NOT NULL
 `);
 
 db.exec("CREATE TRIGGER IF NOT EXISTS forget_trips AFTER DELETE ON bridge_links BEGIN DELETE FROM trips WHERE sid=OLD.sid; END");
+setupInvites();
 startMonitor();
 function normalizedReading(r, now) {
   if (r===null) return null;
@@ -101,10 +103,11 @@ async function verifySteam(q, expected, send) {
 }
 export async function handleBridge(req,send=fetch) {
   const url=new URL(req.url), path=url.pathname;
-  if(!["/api/carcara-local","/api/coleta","/api/meu-jogo","/api/meu-jogo/voltar","/api/mapa-mundo","/api/mapa-mundo/bounds"].includes(path))return null;
+  if(!path.startsWith("/convite/")&&!["/api/carcara-local","/api/coleta","/api/meu-jogo","/api/meu-jogo/voltar","/api/mapa-mundo","/api/mapa-mundo/bounds"].includes(path))return null;
   if(!cloud)return json({error:"Integração online não configurada."},503);
   if(url.host!==new URL(cloud).host)return json({},403);
   try{
+    if(path.startsWith("/convite/"))return req.method==="GET"?landing(path.slice(9),readStatus()):json({},405);
     if(path==="/api/carcara-local"){
       if(req.method!=="GET")return json({},405);
       const reading=readStatus();
@@ -235,9 +238,15 @@ export async function handleBridge(req,send=fetch) {
     }
     if(req.method!=="POST"||req.headers.get("origin")!==cloud||req.headers.get("x-conta")!==user.id||!req.headers.get("content-type")?.startsWith("application/json"))return json({},403);
     const {action,note,id,actor,target,config}=await body(req,65536);
+    if(action==="revokeInvites"&&typeof target==="string")return json({removed:revoke(user.id,target)});
+    if(action==="invite"){
+      const p=sheet(user.id).career?.lives.find(x=>x.id===target);
+      const result=issue(user.id,p,config,readStatus());
+      return result?json(result):json({error:"Confira os dados ou reabra o convite para atualizar a posição. Limite de 100 links ativos por conta."},400);
+    }
     if(action==="visit"){const result=visitFriend(user.id,target);return result?json({sharedProfile:result}):json({error:"Ficha disponível apenas a amigos aceitos."},403);}
     if(action==="hideLife"||action==="restoreLife"){if(!setHidden(user.id,target,action==="hideLife"))return json({error:"Personagem indisponível."},404);return json(sheet(user.id));}
-    if(action==="sharing"){if(!saveSharing(user.id,config))return json({error:"Configuração de compartilhamento inválida."},400);return json(sheet(user.id));}
+    if(action==="sharing"){if(!saveSharing(user.id,config))return json({error:"Configuração de compartilhamento inválida."},400);if(!config.track)forgetPoints(user.id);return json(sheet(user.id));}
     if(action==="link"){
       if(db.prepare("SELECT 1 FROM bridge_links WHERE uid=?").get(user.id))return json({},409);
       if(db.prepare("SELECT count(*) AS n FROM bridge_flow").get().n>=2000)return json({},429);
