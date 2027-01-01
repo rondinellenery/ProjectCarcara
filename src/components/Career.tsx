@@ -656,7 +656,7 @@ export function Career({
               {own&&!demo&&!p.point&&<EnablePoint tracking={tracking} activate={activate}/>}
               {own && p.area ? (
                 <>
-                  <Region area={p.area} dead={p.dead} point={p.point} />
+                  <Region owner area={p.area} dead={p.dead} point={p.point} />
                   <p>
                     {!p.point&&<>{p.areaLog?"Região do registro de morte":"Leitura do salvamento"} · {date(p.areaAt)} · </>}<a href="#compartilhar">Configurar localização e privacidade</a>
                   </p>
