@@ -1,19 +1,52 @@
 import { useEffect, useState, useRef } from "react";
-export function Region({ area, dead }: { area: [number, number]; dead: boolean | null }) {
+export type Point = { x: number; y: number; z?: number; at: number; source: "live" | "save" };
+export const coordinate = (p: Point) =>
+  "X " + p.x + " · Y " + p.y + (p.z != null ? " · Z " + p.z : "");
+export const stamp = (at: number) =>
+  new Date(at).toLocaleString("pt-BR", {
+    timeZone: "America/Fortaleza",
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+export function Region({
+  area,
+  dead,
+  point,
+}: {
+  point?: Point | undefined;
+  area: [number, number];
+  dead: boolean | null;
+}) {
   const [bounds, load] = useState<number[] | null>();
   useEffect(() => {
     let active = true;
     let retry: ReturnType<typeof setTimeout>;
-    const lookup = () => { void fetch("/api/mapa-mundo/bounds",{cache:"no-store"})
-      .then((r) => (r.ok ? r.json() : null))
-      .then((b) => {
-        if (!active) return;
-        if(Array.isArray(b)&&b.length===4&&b.every(Number.isFinite)&&b[2]>0&&b[3]>0)load(b);
-        else {load(null); retry=setTimeout(lookup,60000);}
-      })
-      .catch(() => {
-        if (active) {load(null);retry=setTimeout(lookup,60000);}
-      });
+    const lookup = () => {
+      void fetch("/api/mapa-mundo/bounds", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((b) => {
+          if (!active) return;
+          if (
+            Array.isArray(b) &&
+            b.length === 4 &&
+            b.every(Number.isFinite) &&
+            b[2] > 0 &&
+            b[3] > 0
+          )
+            load(b);
+          else {
+            load(null);
+            retry = setTimeout(lookup, 60000);
+          }
+        })
+        .catch(() => {
+          if (active) {
+            load(null);
+            retry = setTimeout(lookup, 60000);
+          }
+        });
     };
     lookup();
     return () => {
@@ -22,27 +55,21 @@ export function Region({ area, dead }: { area: [number, number]; dead: boolean |
     };
   }, []);
   const [x, y, w, h] = bounds || [];
-  const ready =
-    x != null &&
-    y != null &&
-    w &&
-    h &&
-    area[0] >= x &&
-    area[0] < x + w &&
-    area[1] >= y &&
-    area[1] < y + h;
+  const cx = point ? point.x + 0.5 : area[0],
+    cy = point ? point.y + 0.5 : area[1];
+  const ready = x != null && y != null && w && h && cx >= x && cx < x + w && cy >= y && cy < y + h;
   const modal = useRef<HTMLDialogElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(1);
   const drag = useRef<[number, number] | null>(null);
   function focus(z: number) {
-    z = Math.max(1, Math.min(16, z));
+    z = Math.max(1, Math.min(32, z));
     setZoom(z);
     requestAnimationFrame(() => {
       const v = viewport.current;
       if (!v || x == null || y == null || !w || !h) return;
-      v.scrollLeft = ((area[0] - x) / w) * v.scrollWidth - v.clientWidth / 2;
-      v.scrollTop = ((area[1] - y) / h) * v.scrollHeight - v.clientHeight / 2;
+      v.scrollLeft = ((cx - x) / w) * v.scrollWidth - v.clientWidth / 2;
+      v.scrollTop = ((cy - y) / h) * v.scrollHeight - v.clientHeight / 2;
     });
   }
   const map = ready ? (
@@ -65,16 +92,44 @@ export function Region({ area, dead }: { area: [number, number]; dead: boolean |
           height: 100000 / h + "%",
         }}
       />
+      {point && (
+        <span
+          style={{
+            position: "absolute",
+            top: ((cy - y) * 100) / h + "%",
+            left: ((cx - x) * 100) / w + "%",
+            transform: "translate(-50%,-50%)",
+            width: 17,
+            height: 17,
+            background: "#ff5722",
+            borderRadius: "50%",
+            border: "3px solid white",
+            boxShadow: "0 0 0 3px #1a1b16, 0 0 0 12px #ffae3244",
+          }}
+        />
+      )}
     </div>
   ) : null;
   return (
     <>
       <p>
-        {dead
-          ? "Última região salva do personagem falecido. O local exato da morte não foi confirmado."
-          : "Região do último salvamento. A posição pode ter mudado."}
+        {point ? (
+          <>
+            <b>{coordinate(point)}</b> ·{" "}
+            {point.source === "save" ? "Salvamento consultado" : "Última amostra do jogador"} em{" "}
+            {stamp(point.at)} (Fortaleza).{" "}
+            {dead ? "Posição anterior ou próxima à morte." : "A posição pode ter mudado."}
+          </>
+        ) : dead ? (
+          "Última região salva do personagem falecido. O local exato da morte não foi confirmado."
+        ) : (
+          "Região do último salvamento. A posição pode ter mudado."
+        )}
       </p>
-      <p>Setor aproximado · coluna {Math.floor(area[0]/1000)+1}, linha {Math.floor(area[1]/1000)+1} · grade de 1 km</p>
+      <p>
+        Setor aproximado · coluna {Math.floor(area[0] / 1000) + 1}, linha{" "}
+        {Math.floor(area[1] / 1000) + 1} · grade de 1 km
+      </p>
       {ready ? (
         <>
           <button
@@ -82,7 +137,7 @@ export function Region({ area, dead }: { area: [number, number]; dead: boolean |
             style={{ display: "block", width: "100%", padding: 0, cursor: "zoom-in" }}
             onClick={() => {
               modal.current?.showModal();
-              focus(2);
+              focus(point ? 16 : 4);
             }}
           >
             {map}
@@ -90,7 +145,7 @@ export function Region({ area, dead }: { area: [number, number]; dead: boolean |
           <button
             onClick={() => {
               modal.current?.showModal();
-              focus(2);
+              focus(point ? 16 : 4);
             }}
           >
             Ampliar mapa ↗
@@ -102,6 +157,7 @@ export function Region({ area, dead }: { area: [number, number]; dead: boolean |
               </button>
               <button onClick={() => focus(1)}>Mapa inteiro</button>
               <button onClick={() => focus(4)}>Região</button>
+              {point && <button onClick={() => focus(24)}>Centralizar ponto</button>}
               <button aria-label="Aproximar" onClick={() => focus(zoom * 1.5)}>
                 +
               </button>
@@ -109,7 +165,10 @@ export function Region({ area, dead }: { area: [number, number]; dead: boolean |
                 Fechar ×
               </button>
             </div>
-            <p>Arraste para mover · Use + e − para ampliar ou reduzir · Quadrado de 1 km</p>
+            <p>
+              Arraste para mover · Use + e − para ampliar ou reduzir · Quadrado de 1 km{" "}
+              {point && " · " + coordinate(point)}
+            </p>
             <div
               ref={viewport}
               style={{
@@ -147,7 +206,8 @@ export function Region({ area, dead }: { area: [number, number]; dead: boolean |
         </p>
       )}
       <p>
-        Quadrado aproximado de 1 km de lado. O marcador não revela a posição exata.{" "}
+        Verde · mata / azul · água / bege · vias / dourado · edificações.{" "}
+        {point ? "Ponto laranja · posição registrada." : "Quadrado · setor aproximado."}{" "}
         <a href="https://map.projectzomboid.com/" target="_blank" rel="noreferrer">
           Consultar mapa do jogo ↗
         </a>
