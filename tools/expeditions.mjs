@@ -45,16 +45,30 @@ export function recordTrip(sid, ids, players, lives, now, aliases) {
       const live =
         t.source === "live" &&
         Number.isSafeInteger(p.liveStamp) &&
-        Math.abs(p.liveStamp - now) <= 45000 &&
+        p.liveStamp <= now + 5000 &&
+        now - p.liveStamp <= 45000 &&
         p.dead === false;
       const at = live ? p.liveStamp : now;
       const last = point && JSON.parse(point);
-      if (
-        (live || t.source === "save") &&
-        (!last || at >= last.at) &&
-        !(last?.source === "live" && !live && now - last.at < 60000)
-      ) {
-        const z = Number.isInteger(t.z) && t.z >= -32 && t.z <= 64 ? t.z : undefined;
+      const z = Number.isInteger(t.z) && t.z >= -32 && t.z <= 64 ? t.z : undefined;
+      const hours =
+        Number.isFinite(p.gameHours) && p.gameHours >= 0 && p.gameHours <= 1e6 ? p.gameHours : null;
+      // Reading SQLite again is not evidence that its coordinates are newer.
+      const progressed =
+        hours != null &&
+        history.positionHours != null &&
+        hours > history.positionHours &&
+        p.worldTimeSource === "save";
+      const same = last && last.x === t.x && last.y === t.y && last.z === z;
+      const usableSave =
+        t.source === "save" &&
+        (!last ||
+          (last.source === "live"
+            ? p.dead === true || (now - last.at >= 60000 && progressed)
+            : !same &&
+              (history.positionHours == null || hours == null || hours >= history.positionHours)));
+      if ((live && (!last || last.source === "save" || at > last.at)) || usableSave) {
+        history.positionHours = hours;
         point = JSON.stringify({ x: t.x, y: t.y, z, source: live ? "live" : "save", at });
       }
     }
