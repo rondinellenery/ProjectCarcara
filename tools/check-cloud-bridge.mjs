@@ -722,3 +722,35 @@ test("posição autorizada por vida, setor sem ponto, resumo sem recontar, revog
  assert.equal(visitFriend(b.id,a.id).lives[0].point,undefined);
  assert.equal((await upload(15)).point,undefined);
 });
+
+test("convites gameplay isolados, permissão explícita, validade e revogação",async()=>{
+ const a=session("inviter"),b=session("stranger"),id="76561198000991112";
+ db.prepare("INSERT INTO bridge_links VALUES(?,?,?)").run(a.id,id,Date.now());
+ const msg={mode:"none",stats:true,note:"Vamos? <script>erro</script>",period:"week"};
+ await player(a,{action:"sharing",config:{track:true,enabled:false,allCharacters:true,lifeIds:[],fields:[]}});
+ const point={x:9876,y:6543,z:1,source:"save"};
+ const upload=async n=>post("/api/coleta",{reading:{players:1,max:70,at:Date.now(),names:["secretUser"]},sheets:[{sid:id,verifiedAliases:["secretUser"],players:[{username:"secretUser",character:"Luna",dead:false,gameKills:n,point,area:[9500,6500]}]}]},{authorization:"Bearer "+token});
+ await upload(10);await upload(14);
+ const life=(await (await player(a,{action:"read"})).json()).career.lives[0];
+ const invite=(user,config)=>player(user,{action:"invite",target:life.id,config});
+ assert.equal((await invite(b,msg)).status,400);
+ const create=async config=>{const r=await invite(a,{...msg,...config});assert.equal(r.status,200);return r.json()};
+ const get=t=>call(new URL(t.link).pathname);
+ const t=await create({});
+ const html=await (await get(t)).text();
+ assert.match(html,/Luna/);assert.match(html,/14/);assert.match(html,/\+4 abates/);
+ assert.match(html,/href="\/jogar"/);assert.doesNotMatch(html,/secretUser|9876|6543|<script>|76561198000991112/);
+ const no=await create({stats:false,mode:"area",area:[9500,6500]});
+ assert.equal(no.card.stats,undefined);assert.equal(no.card.place,"Setor 10 / 7 · área de 1 km²");
+ assert.equal((await invite(a,{...msg,mode:"exact",x:5,y:3})).status,400);
+ const precise=await create({mode:"exact",...point});
+ assert.ok(precise.expires-Date.now()<=3600000);
+ assert.match(await (await get(precise)).text(),/X 9876/);
+ await player(a,{action:"sharing",config:{track:false,enabled:false,allCharacters:true,lifeIds:[],fields:[]}});
+ assert.equal((await get(precise)).status,404);
+ await player(b,{action:"revokeInvites",target:life.id});
+ assert.equal((await get(t)).status,200);
+ db.prepare("UPDATE gameplay_invites SET expires=1 WHERE code=?").run(no.link.split("/").pop());
+ assert.equal((await get(no)).status,404);
+ await player(a,{action:"revokeInvites",target:life.id});assert.equal((await get(t)).status,404);
+});
