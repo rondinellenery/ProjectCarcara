@@ -150,3 +150,4 @@ writeFileSync(
   "public/carcara-setup.json",
   JSON.stringify({ version, hash: digest(pack), lua: digest(parts[1]), info: digest(parts[0]) }),
 );
+writeFileSync("public/gameplay.webp",Buffer.from(readFileSync("tools/gameplay.webp.b64","ascii"),"base64"));
