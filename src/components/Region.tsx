@@ -22,7 +22,8 @@ export function EnablePoint({ tracking, activate }: Consent) {
     return (
       <p>
         Posição exata ativada. Aguardando o coletor confirmar as coordenadas deste personagem. A
-        ficha atualiza automaticamente. Enquanto isso, a área amarela indica apenas a região.
+        ficha atualiza automaticamente. O ponto vermelho aparecerá assim que houver uma leitura
+        válida.
       </p>
     );
   if (!activate) return null;
@@ -47,70 +48,42 @@ export function EnablePoint({ tracking, activate }: Consent) {
     </div>
   );
 }
-export function WorldMap({
-  point,
-  area,
-  meeting = false,
-  owner = false,
-}: {
-  point?: Point | undefined;
-  area: [number, number];
-  meeting?: boolean;
-  owner?: boolean;
-}) {
+export function WorldMap({ point }: { point: Point }) {
   useEffect(() => {
-    if (!document.querySelector('script[src="/mapa.js?v=pos15"]')) {
+    if (!document.querySelector('script[src="/mapa.js?v=exact16"]')) {
       const js = document.createElement("script");
-      js.src = "/mapa.js?v=pos15";
+      js.src = "/mapa.js?v=exact16";
       document.head.appendChild(js);
     }
   }, []);
   return createElement("carcara-mapa", {
-    x: point?.x ?? area[0],
-    y: point?.y ?? area[1],
-    kind: point ? "exact" : owner ? "pending" : meeting ? "meeting" : "area",
+    x: point.x,
+    y: point.y,
+    kind: "exact",
   });
 }
-export function Region({
-  area,
-  dead,
-  owner = false,
-  point,
-}: {
-  point?: Point | undefined;
-  area: [number, number];
-  dead: boolean | null;
-  owner?: boolean;
-}) {
+export function Region({ point, dead }: { point: Point; dead: boolean | null }) {
   const [now, clock] = useState(Date.now);
   useEffect(() => {
     const id = setInterval(() => clock(Date.now()), 5000);
     return () => clearInterval(id);
   }, []);
-  const age = point ? Math.max(0, Math.floor((now - point.at) / 1000)) : 0;
+  const age = Math.max(0, Math.floor((now - point.at) / 1000));
   return (
     <>
       <p>
-        {point ? (
-          <>
-            <b>{coordinate(point)}</b> ·{" "}
-            {point.source === "save" ? "Posição do salvamento observada" : "Leitura do jogo"} em{" "}
-            {stamp(point.at)} (Fortaleza).{" "}
-            {dead
-              ? "Posição anterior ou próxima à morte."
-              : point.source === "save"
-                ? "Sem confirmação ao vivo. O salvamento pode estar atrasado."
-                : age > 45
-                  ? "Sinal atrasado. Este é o último ponto confirmado."
-                  : "Recebida há " + age + " s."}
-          </>
-        ) : dead ? (
-          "Última região salva do personagem falecido. O local exato da morte não foi confirmado."
-        ) : (
-          "Região aproximada de 1 km². O centro da área não indica onde o personagem está."
-        )}
+        <b>{coordinate(point)}</b> ·{" "}
+        {point.source === "save" ? "Posição do salvamento observada" : "Leitura do jogo"} em{" "}
+        {stamp(point.at)} (Fortaleza).{" "}
+        {dead
+          ? "Posição anterior ou próxima à morte."
+          : point.source === "save"
+            ? "Sem confirmação ao vivo. O salvamento pode estar atrasado."
+            : age > 45
+              ? "Sinal atrasado. Este é o último ponto confirmado."
+              : "Recebida há " + age + " s."}
       </p>
-      <WorldMap area={area} point={point} owner={owner} />
+      <WorldMap point={point} />
       <p>Verde indica mata, azul indica água, bege indica vias e dourado indica edificações.</p>
     </>
   );
