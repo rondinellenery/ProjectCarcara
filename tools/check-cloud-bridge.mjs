@@ -715,7 +715,7 @@ test("posição autorizada por vida, setor sem ponto, resumo sem recontar, revog
  assert.equal(visitFriend(b.id,a.id).lives[0].point,undefined);
  saveSharing(a.id,{...prefs,location:"area"});
  const sector=visitFriend(b.id,a.id).lives[0];
- assert.deepEqual(sector.area,[3500,2500]);assert.equal(sector.point,undefined);
+ assert.equal(sector.area,undefined);assert.equal(sector.point,undefined);
  saveSharing(a.id,{...prefs,location:"exact"});
  assert.equal(visitFriend(b.id,a.id).lives[0].point.x,3141);
  saveSharing(a.id,{...prefs,track:false,location:"exact"});
@@ -740,20 +740,19 @@ test("convites gameplay isolados, permissão explícita, validade e revogação"
  const html=await (await get(t)).text();
  assert.match(html,/Luna/);assert.match(html,/14/);assert.match(html,/\+4 abates/);
  assert.match(html,/href="\/jogar"/);assert.doesNotMatch(html,/secretUser|9876|6543|<script>|76561198000991112/);
- const no=await create({stats:false,mode:"area",area:[9500,6500]});
- assert.equal(no.card.stats,undefined);assert.equal(no.card.place,"Região aproximada · 1 km²");
+ const no=await create({stats:false,mode:"none"});
+ assert.equal((await invite(a,{...msg,mode:"area",area:[9500,6500]})).status,400);
+ assert.equal(no.card.stats,undefined);assert.equal(no.card.place,"");
  assert.equal((await invite(a,{...msg,mode:"exact",x:5,y:3})).status,400);
  const precise=await create({mode:"exact",...point});
  const base=t=>call(new URL(t.link).pathname+"/base/bounds");
- assert.equal((await base(precise)).status,200);assert.equal((await base(no)).status,200);
+ assert.equal((await base(precise)).status,200);assert.equal((await base(no)).status,404);
  assert.equal((await base(t)).status,404);
  assert.doesNotMatch(html,/carcara-mapa/);
- assert.deepEqual(no.card.geo,{kind:"area",x:9500,y:6500});
+ assert.equal(no.card.geo,undefined);
  assert.doesNotMatch(await (await get(no)).text(),/9876|6543/);
  assert.match(await (await get(precise)).text(),/x="9876" y="6543" kind="exact"/);
- const meeting=await create({mode:"meeting",area:[1500,3500]});
- assert.deepEqual(meeting.card.geo,{kind:"meeting",x:1500,y:3500});
- assert.doesNotMatch(await (await get(meeting)).text(),/9876|6543/);
+ assert.equal((await invite(a,{...msg,mode:"meeting",area:[1500,3500]})).status,400);
  assert.match((await get(precise)).headers.get("content-security-policy"),/frame-src 'none';/);
  assert.ok(precise.expires-Date.now()<=3600000);
  assert.match(await (await get(precise)).text(),/X 9876/);
@@ -788,4 +787,25 @@ test("mapa: autorizar aciona o coletor, sinal perdido não volta ao salvamento a
  assert.equal((await player(user,{action:"sharing",config:{...config,track:false}})).status,200);
  assert.equal(trip(sid,id).point,undefined);
  assert.equal(db.prepare("SELECT 1 FROM point_requests WHERE uid=?").get(user.id),undefined);
+});
+
+test("ponto exato acompanha o jogo mesmo sem região e com relógio local deslocado",async()=>{
+ const {writeFileSync}=await import("node:fs");
+ const a=session("precise-only"),sid="76561198000000998",file=join(dir,"precise.db"),lua=join(dir,"pos.txt");
+ db.prepare("INSERT INTO bridge_links VALUES(?,?,?)").run(a.id,sid,Date.now());
+ const game=new DatabaseSync(file);
+ game.exec("CREATE TABLE networkPlayers(steamid TEXT,name TEXT,username TEXT,isDead INTEGER)");
+ game.prepare("INSERT INTO networkPlayers VALUES(?,?,?,?)").run(sid,"Sol","SolUser",0);game.close();
+ await player(a,{action:"sharing",config:{track:true,enabled:false,allCharacters:true,lifeIds:[],fields:[]}});
+ for(const x of [4511,4575]){
+   writeFileSync(lua,"CARCARA1\nP\tSolUser\tSol\ntile\t"+x+".0, 6808.0,0.0\nEND\n");
+   const sheet=readPlayers(file,[sid],lua,new Set([sid]))[0];
+   assert.equal(sheet.players[0].area,undefined);
+   const sentAt=Date.now()-3600000;
+   sheet.players[0].liveStamp=sentAt-(x===4511?11000:1000);
+   const res=await post("/api/coleta",{sentAt,reading:null,sheets:[sheet]},{authorization:"Bearer "+token});
+   assert.equal(res.status,200);
+   const l=(await (await player(a,{action:"read"})).json()).career.lives[0];
+   assert.equal(l.point.x,x);assert.equal(l.point.y,6808);assert.equal(l.point.source,"live");
+ }
 });
