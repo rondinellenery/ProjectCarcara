@@ -165,7 +165,7 @@ function SyncPanel({data,failed}:{data?:Audit;failed:boolean}){
         {data.monitor.recovered>0&&<p>Última recuperação de dados em {date(data.monitor.recovered)}</p>}
         <p className="mt-1 text-xs">A revisão usa os registros desta vida. Campos sem evidência continuam sem leitura. O tempo real soma intervalos de presença registrados.</p>
       </div>}
-      <p className="my-3 text-xs">Horários de Fortaleza. Conferido indica valor igual ao recebido. Preservado indica dado anterior sem nova confirmação. Um registro do jogo pode ser anterior ao envio. Traços, profissão, saúde, nutrição e tempo conectado dependem das fontes disponíveis.</p>
+      <p className="my-3 text-xs">Horários de Fortaleza. Conferido indica valor igual ao recebido. Preservado indica dado anterior sem nova confirmação. Um registro do jogo pode ser anterior ao envio. Zero é registrado quando o jogo informa o valor. Sem registro confirmado indica que nenhum título chegou à ficha. Traços não identificados podem estar ausentes ou fora do catálogo.</p>
       {data?.rows.map(r=><details key={r.id} className="border-t border-white/10 py-2 text-sm">
         <summary className="cursor-pointer">{r.name} {r.archived?"· Histórico":""} · {date(r.checked)}
           {!r.checked?" · Aguardando conferência":r.pending.length?" · Verificar "+r.pending.slice(0,6).join(", ")+(r.pending.length>6?" e mais "+(r.pending.length-6):""):""}</summary>
