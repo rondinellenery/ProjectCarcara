@@ -64,7 +64,7 @@ function Poster({
   const place = point
     ? coordinate(point) +
       " · " +
-      (point.source === "live" ? "amostra" : "salvamento consultado") +
+      (point.source === "live" ? "amostra" : "posição salva observada") +
       " " +
       stamp(point.at) +
       " BRT"
@@ -474,11 +474,12 @@ function Poster({
                 <option value="area" disabled={!p.area}>
                   Região aproximada · 1 km²
                 </option>
-                <option value="exact">Posição exata · ponto vermelho (1 hora)</option>
+                <option value="exact">Última posição registrada · ponto vermelho (1 hora)</option>
                 <option value="meeting">Escolher área de encontro</option>
               </select>
             </label>
             {mode === "exact" && !point && <EnablePoint tracking={tracking} activate={activate} />}
+            {point&&<p>{coordinate(point)} · {stamp(point.at)} · {point.source==="save"?"Salvamento, sem confirmação ao vivo":"Última leitura do jogo"}</p>}
             {area && <WorldMap area={area} point={point} meeting={mode === "meeting"} />}
             {mode === "meeting" && (
               <>
