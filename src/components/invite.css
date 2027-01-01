@@ -1,0 +1,154 @@
+.ex-bar,
+.ex-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 14px 0;
+}
+.cr .ex-bar button,
+.ex-row a,
+.ex-bar button {
+  background: #212c20;
+  border: 1px solid #536542;
+  color: #ebf1d7;
+  border-radius: 4px;
+  padding: 11px 17px;
+  text-decoration: none;
+  cursor: pointer;
+  font:
+    600 14px Arial,
+    sans-serif;
+}
+.cr .ex-bar .ex-gold,
+.ex-bar .ex-gold {
+  background: #efb350;
+  color: #101910;
+  border-color: #efb350;
+}
+.ex-bar button:hover,
+.ex-row a:hover {
+  filter: brightness(1.15);
+}
+.ex-bar button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+.expedition {
+  margin: auto;
+  width: min(920px, 96vw);
+  max-height: 94dvh;
+  background: #151b14;
+  color: #fbf6e4;
+  padding: 0;
+  border: 1px solid #555e42;
+  border-radius: 8px;
+  overscroll-behavior: contain;
+}
+.expedition::backdrop {
+  background: #030704df;
+}
+.ex-grid {
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+}
+.ex-preview {
+  padding: 22px;
+  align-content: center;
+  background: #090f09;
+}
+.ex-preview canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.ex-controls {
+  padding: 24px;
+  font:
+    14px/1.45 Arial,
+    sans-serif;
+  min-width: 0;
+}
+.ex-controls small {
+  font: 12px monospace;
+  color: #efb350;
+  letter-spacing: 0.14em;
+}
+.ex-controls h2 {
+  font:
+    32px Carcara,
+    sans-serif;
+  margin: 4px 0 16px;
+}
+.ex-controls label {
+  display: block;
+  margin: 12px 0 6px;
+}
+.ex-controls select,
+.ex-controls input:not([type="checkbox"]),
+.sv-sharing fieldset select {
+  display: block;
+  width: 100%;
+  background: #0e120d;
+  border: 1px solid #4e5848;
+  border-radius: 4px;
+  color: #faf7eb;
+  padding: 10px 8px;
+  margin-top: 5px;
+  font: 15px Arial;
+}
+.ex-controls input[type="checkbox"] {
+  accent-color: #efb350;
+}
+.ex-controls p {
+  font:
+    13px/1.45 Arial,
+    sans-serif;
+  color: #c4cbb9;
+  margin: 6px 0;
+}
+.ex-controls summary {
+  cursor: pointer;
+  color: #b9d28a;
+  margin: 10px 0 16px;
+}
+.ex-controls .ex-gold {
+  width: 100%;
+  text-align: center !important;
+}
+.ex-row > * {
+  flex: auto;
+  text-align: center !important;
+}
+.ex-bar button.ex-close {
+  float: right;
+  padding: 2px 10px;
+  font-size: 24px;
+}
+@media (max-width: 700px) {
+  .ex-grid {
+    display: flex;
+    flex-direction: column;
+  }
+  .ex-preview {
+    padding: 12px;
+  }
+  .ex-preview canvas {
+    width: min(56vw, 240px);
+    margin: auto;
+  }
+  .ex-controls {
+    padding: 14px;
+  }
+  .ex-row {
+    gap: 5px;
+  }
+  .ex-row a,
+  .cr .ex-row button {
+    padding: 10px 6px;
+  }
+  .ex-bar button.ex-close {
+    position: absolute;
+    right: 12px;
+    top: 12px;
+  }
+}
