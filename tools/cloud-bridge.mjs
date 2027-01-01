@@ -102,6 +102,7 @@ async function verifySteam(q, expected, send) {
   const r=await send(endpoint,{method:"POST",body:payload,redirect:"error",signal:AbortSignal.timeout(8000)});
   if(r.ok&&/^is_valid:true\r?$/m.test(await r.text()))return id;
 }
+db.exec("CREATE TABLE IF NOT EXISTS point_requests(uid TEXT PRIMARY KEY,until INTEGER); CREATE TRIGGER IF NOT EXISTS remove_point_requests AFTER DELETE ON bridge_links BEGIN DELETE FROM point_requests WHERE uid=OLD.uid; END;");
 function worldMap(path){
       const bounds=path.endsWith("/bounds");
       const map=db.prepare(bounds?"SELECT bounds FROM bridge_world WHERE id=1":"SELECT image FROM bridge_world WHERE id=1").get();
@@ -129,7 +130,7 @@ export async function handleBridge(req,send=fetch) {
       if(req.method==="GET"){
         if(url.searchParams.get("monitor")==="1"){
           const row=db.prepare("SELECT 1 FROM monitor_queue m JOIN bridge_links b ON b.sid=m.sid WHERE due>0 AND due<=? LIMIT 1").get(Date.now());
-          return json({retry:!!row});
+          return json({retry:!!row||!!db.prepare("SELECT 1 FROM point_requests WHERE until>? LIMIT 1").get(Date.now())});
         }
         const after=url.searchParams.get("after")||"";
         if(after&&!sidValid(after))return json({},400);
@@ -189,6 +190,7 @@ export async function handleBridge(req,send=fetch) {
           restoreDetails(sid,events,now,evidence);
           const after=archive(sid);
           recordTrip(sid,ids,players,after,now,verifiedAliases);
+          if(players.some(p=>p.point))db.prepare("DELETE FROM point_requests WHERE uid IN (SELECT uid FROM bridge_links WHERE sid=?)").run(sid);
           audit(before,after,p,ids,evidence,now);
           const filled=after.some(l=>{
             const b=before.find(v=>v.id===l.id);
@@ -252,7 +254,9 @@ export async function handleBridge(req,send=fetch) {
     }
     if(action==="visit"){const result=visitFriend(user.id,target);return result?json({sharedProfile:result}):json({error:"Ficha disponível apenas a amigos aceitos."},403);}
     if(action==="hideLife"||action==="restoreLife"){if(!setHidden(user.id,target,action==="hideLife"))return json({error:"Personagem indisponível."},404);return json(sheet(user.id));}
-    if(action==="sharing"){if(!saveSharing(user.id,config))return json({error:"Configuração de compartilhamento inválida."},400);if(!config.track)forgetPoints(user.id);return json(sheet(user.id));}
+    if(action==="sharing"){if(!saveSharing(user.id,config))return json({error:"Configuração de compartilhamento inválida."},400);if(!config.track){forgetPoints(user.id);db.prepare("DELETE FROM point_requests WHERE uid=?").run(user.id);}
+      else db.prepare("INSERT OR REPLACE INTO point_requests VALUES(?,?)").run(user.id,Date.now()+180000);
+      return json(sheet(user.id));}
     if(action==="link"){
       if(db.prepare("SELECT 1 FROM bridge_links WHERE uid=?").get(user.id))return json({},409);
       if(db.prepare("SELECT count(*) AS n FROM bridge_flow").get().n>=2000)return json({},429);
