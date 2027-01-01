@@ -64,7 +64,7 @@ export function issue(uid, p, c, status) {
       q.y +
       (q.z == null ? "" : " · Z " + q.z) +
       " · " +
-      (q.source === "live" ? "amostra" : "salvamento consultado") +
+      (q.source === "live" ? "amostra" : "posição salva observada") +
       " " +
       time(q.at) +
       " BRT";
@@ -164,7 +164,7 @@ export function landing(code, status) {
       escape(c.geo.y) +
       '" kind="' +
       escape(c.geo.kind) +
-      '"></carcara-mapa><script defer src="/mapa.js?v=net13"></script>'
+      '"></carcara-mapa><script defer src="/mapa.js?v=pos14"></script>'
     : "";
 
   const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
