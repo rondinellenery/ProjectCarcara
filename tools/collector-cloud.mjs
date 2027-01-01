@@ -113,7 +113,7 @@ async function tick(){
   if(reading)hadReading=true;
   const logs=counters(join(root,"Dados-Principal","Logs"));
   const sources=details(join(root,"Dados-Principal"));
-  if(once)console.log("Fontes locais | CarcaraLeitura:",sources.moduleState,"| arquivo Lua:",sources.live?"encontrado":"nao encontrado","| amostras:",sources.counts.sample,"| causas:",sources.counts.cause,"| criacoes:",sources.counts.birth,"| entradas com 0 h:",sources.counts.zero);
+  if(once)console.log("Fontes locais | CarcaraLeitura:",sources.moduleState,"| arquivo Lua:",sources.live?"encontrado":"nao encontrado","| perfis v3:",sources.counts.profile,"| aprendizado:",sources.counts.learning,"| amostras:",sources.counts.sample,"| causas:",sources.counts.cause,"| criacoes:",sources.counts.birth,"| entradas com 0 h:",sources.counts.zero);
   const nutritionStats={};
   let after="", count=0, detailed=0,areas=0;
   const summary={lives:0,hours:0,kills:0,deaths:0};let received=0,missing=0,partial=0;
