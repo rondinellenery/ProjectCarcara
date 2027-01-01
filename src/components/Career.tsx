@@ -26,7 +26,7 @@ import {
 } from "lucide-react";
 type Stats = Record<string, number>;
 export type Life = {
-  point?:Point; recap?:Recap;
+  pointNotice?:string; point?:Point; recap?:Recap;
   id?: string;
   learning?: { reading?:string[]; videos?:string[]; recipes?:string[]; known?:number };
   archived?: boolean;
@@ -654,17 +654,17 @@ export function Career({
           <>
             <Panel icon={Compass} title="Mapa do personagem">
               {own&&!demo&&!p.point&&<EnablePoint tracking={tracking} activate={activate}/>}
-              {own && p.area ? (
+              {own && p.point ? (
                 <>
-                  <Region owner area={p.area} dead={p.dead} point={p.point} />
+                  <Region dead={p.dead} point={p.point} />
                   <p>
-                    {!p.point&&<>{p.areaLog?"Região do registro de morte":"Leitura do salvamento"} · {date(p.areaAt)} · </>}<a href="#compartilhar">Configurar localização e privacidade</a>
+                    <a href="#compartilhar">Configurar localização e privacidade</a>
                   </p>
                 </>
               ) : (
                 <p>
                   {own
-                    ? "Ainda sem coordenadas deste personagem. O mapa geral abre sem marcar uma posição."
+                    ? p.pointNotice||"Sem posição confirmada. A visão geral abre sem marcador."
                     : "Região privada ou indisponível."}
                   {own && <><br/><a style={{display:"inline-block",padding:"10px 14px",background:"#ffca55",color:"#141914",fontWeight:700,marginTop:8,borderRadius:4}} href="https://projectzomboidmap.net/" target="_blank" rel="noopener noreferrer">Abrir mapa B42 · visão geral ↗</a></>}
                 </p>
