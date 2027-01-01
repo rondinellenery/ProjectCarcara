@@ -109,7 +109,7 @@ if (!customElements.get("carcara-mapa"))
           follow = true;
           cx = X;
           cy = Y;
-          if (reset) k = Math.min(v.clientWidth, v.clientHeight) / (pin.className ? 420 : 1500);
+          if (reset) k = Math.min(v.clientWidth, v.clientHeight) / (pin.className ? 200 : 1500);
           draw();
         }
         const link = $("a"),
@@ -144,13 +144,21 @@ if (!customElements.get("carcara-mapa"))
             [a, b].every(
               (n) => Number.isSafeInteger(n) && n >= 0 && n < 151000 && (exact || n % 1000 === 500),
             );
-          const next = valid ? "https://projectzomboidmap.net/#" + a + "x" + b + "x12" : "";
+          const next = valid
+            ? "https://projectzomboidmap.net/#" + a + "x" + b + (exact ? "x49" : "x12")
+            : "";
           if (next !== link.getAttribute("href")) {
             notice.textContent = "";
             field.hidden = true;
             field.value = "";
           }
           $(".detail").hidden = !valid;
+          link.textContent = exact
+            ? "Abrir posição registrada ↗"
+            : kind === "meeting"
+              ? "Abrir área de encontro ↗"
+              : "Ver região aproximada ↗";
+          $(".copy").textContent = exact ? "Copiar link da posição" : "Copiar link da área";
           if (valid) link.href = next;
           else link.removeAttribute("href");
           $(".explain").textContent =
