@@ -29,6 +29,8 @@ function Page() {
             <li>Apelido, nome do personagem e progresso da checklist que você informar na sua conta.</li>
             <li>Ao vincular a Steam, guardamos no portal seu SteamID, a associação à conta e mudanças observadas nos personagens. Desvincular remove o vínculo e esse histórico. O diário fica separado e permite apagar notas. A administração da máquina tem acesso aos arquivos locais.</li>
             <li>O proprietário pode consultar seu e-mail, seus dez últimos logins, a última atividade autenticada, sessões válidas e nomes dos personagens vinculados. Pode editar seu perfil e cartão, encerrar sessões e suspender o acesso ao portal.</li>
+            <li>O servidor lê a posição no jogo para atualizar a região. Com sua autorização, o portal recebe o último ponto exato por vida. Desative e salve para apagá-lo. Você decide se os amigos veem o setor ou o ponto. Os resumos usam diferenças observadas nos contadores durante até sete dias.</li>
+            <li>Os convites são gerados no seu navegador. Imagens e mensagens enviadas podem ser encaminhadas e não são apagadas ao revogar o compartilhamento da ficha.</li>
             <li>Registros das ações feitas pela equipe no painel administrativo.</li>
           </ul>
         </section>
