@@ -754,6 +754,7 @@ test("convites gameplay isolados, permissão explícita, validade e revogação"
  const meeting=await create({mode:"meeting",area:[1500,3500]});
  assert.deepEqual(meeting.card.geo,{kind:"meeting",x:1500,y:3500});
  assert.doesNotMatch(await (await get(meeting)).text(),/9876|6543/);
+ assert.match((await get(precise)).headers.get("content-security-policy"),/frame-src https:\/\/projectzomboidmap\.net;/);
  assert.ok(precise.expires-Date.now()<=3600000);
  assert.match(await (await get(precise)).text(),/X 9876/);
  await player(a,{action:"sharing",config:{track:false,enabled:false,allCharacters:true,lifeIds:[],fields:[]}});
