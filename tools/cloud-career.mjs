@@ -42,6 +42,7 @@ function liveHours(path){
       if(k==="recipes"&&current&&/^\d+$/.test(v))(current.learning??={}).known=Number(v);
       if(current&&["survivors","health"].includes(k)&&v?.trim())current[k]=Number(v);
       if(k==="traits"&&current&&v)Object.assign(current,recognizedTraits(v.split(",")));
+      if(k==="tile"&&current&&/^\d+,\d+,-?\d+$/.test(v))current.tile=v.split(",").map(Number);
       if(k==="sex"&&current)current.sex=v;
       if(k==="profession"&&current)current.profession=occupation(v);
       if(current&&Object.hasOwn(nutritionKeys,k)&&v?.trim()&&Number.isFinite(+v))(current.nutrition??={})[nutritionKeys[k]]=+v;
@@ -51,7 +52,7 @@ function liveHours(path){
     return out;
   }catch{return [];}
 }
-export function readPlayers(save,ids,liveFile) {
+export function readPlayers(save,ids,liveFile,tracked=new Set()) {
   let db;
   try{
     db=new DatabaseSync(save,{readOnly:true});
@@ -62,7 +63,7 @@ export function readPlayers(save,ids,liveFile) {
     const blob=cols.includes("worldversion")&&cols.includes("data")?", worldversion, CASE WHEN worldversion=253 AND length(data)<=524288 THEN data END AS bytes":"";
     const slotCol=cols.includes("playerindex")?"playerIndex":cols.includes("id")?"id":null;
     const slotSelect=slotCol?", CAST("+slotCol+" AS TEXT) AS slot":"";
-    const xy=cols.includes("x")&&cols.includes("y")?",x,y":"";
+    const xy=cols.includes("x")&&cols.includes("y")?",x,y"+(cols.includes("z")?",z":""):"";
     const stmt=db.prepare("SELECT username,"+name+" AS character,isDead AS dead"+blob+slotSelect+xy+" FROM networkPlayers WHERE CAST(steamid AS TEXT)=? ORDER BY username,character,dead LIMIT 100");
     // Nunca associe um apelido apenas por semelhança. Confirme o dono em todas as
     // linhas do banco do jogo, inclusive contas que ainda não vinculam Steam.
@@ -75,7 +76,7 @@ export function readPlayers(save,ids,liveFile) {
       try{detail=privateDetail(decode253(r.bytes,r.worldversion,n.offset));}catch{}
       const saved=n.nutrition??detail?.facts?.nutrition;
       const area=[r.x,r.y].every(v=>Number.isFinite(v)&&v>0&&v<151000)?[r.x,r.y].map(v=>Math.floor(v/1000)*1000+500):null;
-      return {nutritionStatus:saved?"saved":n.status,...(saved?{nutrition:saved}:{}),...(area?{area}:{}),username:String(r.username||"").slice(0,120),character:r.character==null?null:String(r.character).slice(0,180),dead:r.dead===1?true:r.dead===0?false:null,...(typeof r.slot==="string"&&/^[0-9]{1,20}$/.test(r.slot)?{slot:r.slot}:{}),detail};
+      return {...(tracked.has(sid)&&area?{point:{x:Math.floor(r.x),y:Math.floor(r.y),z:Number.isFinite(r.z)?Math.floor(r.z):undefined,source:"save"}}:{}),nutritionStatus:saved?"saved":n.status,...(saved?{nutrition:saved}:{}),...(area?{area}:{}),username:String(r.username||"").slice(0,120),character:r.character==null?null:String(r.character).slice(0,180),dead:r.dead===1?true:r.dead===0?false:null,...(typeof r.slot==="string"&&/^[0-9]{1,20}$/.test(r.slot)?{slot:r.slot}:{}),detail};
       });
       const verifiedAliases=[...new Set(players.map(p=>p.username).filter(n=>n.trim()))].filter(n=>{
         const matches=owner.all(n);
@@ -84,10 +85,15 @@ export function readPlayers(save,ids,liveFile) {
       for(const p of players){
         const h=p.detail?.facts?.hours;
         if(Number.isFinite(h)){p.gameHours=h;p.worldTimeSource="save";}
+        if(!verifiedAliases.includes(p.username))delete p.point;
         const matches=live.filter(x=>x.username===p.username&&canonicalName(p.character)&&canonicalName(x.character)===canonicalName(p.character));
         if(p.dead===false&&verifiedAliases.includes(p.username)&&players.filter(x=>x.username===p.username&&x.dead===false).length===1&&matches.length===1){
           const add=extra(matches[0]);
           p.liveStamp=matches[0].stamp;
+          if(tracked.has(sid)&&matches[0].tile){
+            const [x,y,z]=matches[0].tile;
+            if(x<151000&&y<151000)p.point={x,y,z,source:"live"};
+          }
           if(add.nutrition){
             add.nutrition={...p.nutrition,...add.nutrition};
             p.nutritionStatus="live";
