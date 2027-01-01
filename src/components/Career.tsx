@@ -436,7 +436,7 @@ export function Career({
       ) : (
         <p>Nenhuma vida registrada nesta conta.</p>
       )}
-      {p&&own&&!demo&&<Invite key={ident(p)} life={p} map={()=>go(6)}/>}
+      {p&&own&&!demo&&<Invite uid={uid} key={ident(p)} life={p} map={()=>go(6)}/>}
       <nav>
         {tabs.map(
           (t, i) =>
