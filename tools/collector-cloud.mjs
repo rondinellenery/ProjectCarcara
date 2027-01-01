@@ -122,7 +122,7 @@ async function tick(){
     if(!Array.isArray(list.sids)||list.sids.length>50||list.sids.some(x=>typeof x!=="string"||!/^7656\d{13}$/.test(x)))throw Error("Lista Steam inválida.");
     const requested=new Set(Array.isArray(list.retry)?list.retry:[]);
     const ordered=[...list.sids].sort((a,b)=>Number(requested.has(b))-Number(requested.has(a)));
-    const data=readPlayers(save,ordered,join(root,"Dados-Principal","Lua","carcara-observado.txt"));
+    const data=readPlayers(save,ordered,join(root,"Dados-Principal","Lua","carcara-observado.txt"),new Set(list.tracking||[]));
     const retries=ordered.filter(id=>requested.has(id)||once||rescan);
     const recovered=retries.length?recoverLogs(join(root,"Dados-Principal","Logs"),retries):new Map();
     for(const sheet of data){
