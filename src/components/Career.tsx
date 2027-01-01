@@ -1,5 +1,6 @@
 import { dailyZombieAverage, durationSeconds, gameDuration, quantity, nutrientUnit } from "@/lib/measurements";
-import { Region } from "./Region";
+import { Invite, type Recap } from "./Invite";
+import { Region, type Point } from "./Region";
 import { Progress, progress } from "./Progress";
 import { Portrait, HeroPortrait } from "./Portrait";
 import React, { useState, useEffect } from "react";
@@ -25,6 +26,7 @@ import {
 } from "lucide-react";
 type Stats = Record<string, number>;
 export type Life = {
+  point?:Point; recap?:Recap;
   id?: string;
   learning?: { reading?:string[]; videos?:string[]; recipes?:string[]; known?:number };
   archived?: boolean;
@@ -434,6 +436,7 @@ export function Career({
       ) : (
         <p>Nenhuma vida registrada nesta conta.</p>
       )}
+      {p&&own&&!demo&&<Invite key={ident(p)} life={p} map={()=>go(6)}/>}
       <nav>
         {tabs.map(
           (t, i) =>
@@ -648,12 +651,12 @@ export function Career({
         )}
         {p && chosen === 6 && (
           <>
-            <Panel icon={Compass} title="Região aproximada">
+            <Panel icon={Compass} title="Mapa do personagem">
               {own && p.area ? (
                 <>
-                  <Region area={p.area} dead={p.dead} />
+                  <Region area={p.area} dead={p.dead} point={p.point} />
                   <p>
-                    {p.areaLog?"Região do registro de morte":"Leitura do salvamento"} · {date(p.areaAt)} · Visível apenas para você.
+                    {!p.point&&<>{p.areaLog?"Região do registro de morte":"Leitura do salvamento"} · {date(p.areaAt)} · </>}<a href="#compartilhar">Configurar localização e privacidade</a>
                   </p>
                 </>
               ) : (
