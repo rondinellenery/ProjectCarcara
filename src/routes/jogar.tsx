@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { Check, Copy, ExternalLink, Gamepad2, CircleHelp } from "lucide-react";
+import { SetupJogador } from "@/components/SetupJogador";
+import { Download, Check, Copy, ExternalLink, Gamepad2, CircleHelp } from "lucide-react";
 import { toast } from "sonner";
 import { RouteError, RouteNotFound } from "@/components/RouteStates";
 import { Button } from "@/components/ui/button";
@@ -105,6 +106,7 @@ function Jogar() {
       <div className="mx-auto max-w-5xl px-4 py-10">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm text-muted-foreground">Comece pela etapa 1 ou vá direto aos dados de conexão.</p>
+          <Button variant="outline" onClick={()=>go(3)}><Download/> Setup do jogador · Windows</Button>
           <Button variant="outline" onClick={()=>go(2)}><Gamepad2/> Já tenho o jogo · Ver IP, porta e senha</Button>
         </div>
         <ol className="grid gap-2 sm:grid-cols-5" aria-label="Etapas">
@@ -190,6 +192,8 @@ function Jogar() {
 
           {step === 3 && (
             <div className="mt-4 space-y-4">
+              <SetupJogador/>
+              <h3 className="text-xl">Conectar ao servidor</h3>
               <ol className="list-decimal space-y-2 pl-5 text-muted-foreground">
                 <li>Se o jogo mostrar mods da Oficina obrigatórios, autorize a instalação dos itens solicitados pelo servidor.</li>
                 <li>Aguarde os downloads na Steam. Se o jogo pedir, reinicie e selecione novamente o favorito.</li>
