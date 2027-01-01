@@ -765,3 +765,27 @@ test("convites gameplay isolados, permissão explícita, validade e revogação"
  assert.equal((await get(no)).status,404);
  await player(a,{action:"revokeInvites",target:life.id});assert.equal((await get(t)).status,404);
 });
+
+test("mapa: autorizar aciona o coletor, sinal perdido não volta ao salvamento antigo",async()=>{
+ const {recordTrip,trip}=await import("./expeditions.mjs");
+ const user=session("check-location"),sid="76561198000000993",id="unique-map-life",start=Date.now();
+ db.prepare("INSERT INTO bridge_links VALUES(?,?,?)").run(user.id,sid,start);
+ const config={enabled:false,allCharacters:true,lifeIds:[],fields:[],track:true};
+ assert.equal((await player(user,{action:"sharing",config})).status,200);
+ assert.ok(db.prepare("SELECT 1 FROM point_requests WHERE uid=?").get(user.id));
+ const sample=(time,x,source,hours,stamp=time)=>{
+   const p={character:"Sol",username:"Luz",dead:false,point:{x,y:7359,source},gameHours:hours,worldTimeSource:source,liveStamp:start+stamp};
+   recordTrip(sid,[id],[p],[{...p,id}],start+time,["Luz"]);
+   return trip(sid,id).point;
+ };
+ const first=sample(0,6078,"save",2);
+ assert.equal(sample(20000,6078,"save",2).at,first.at);
+ assert.equal(sample(21000,6123,"live",3,15000).x,6123);
+ assert.equal(sample(92000,6078,"save",2).x,6123);
+ assert.equal(sample(94000,6078,"live",4,10000).x,6123);
+ assert.equal(sample(95000,6300,"save",4).x,6300);
+ assert.equal(sample(96000,6301,"live",5,91000).x,6301);
+ assert.equal((await player(user,{action:"sharing",config:{...config,track:false}})).status,200);
+ assert.equal(trip(sid,id).point,undefined);
+ assert.equal(db.prepare("SELECT 1 FROM point_requests WHERE uid=?").get(user.id),undefined);
+});
