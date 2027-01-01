@@ -207,6 +207,8 @@ export function Survivor(props: Props) {
       {data?.sharing && !preview && <SharingPanel config={data.sharing} lives={data.career?.lives || []} busy={busy} save={save} />}
       {data?.career && (
         <Career
+          tracking={!!data?.sharing?.track}
+          activate={async()=>data?.sharing?save({action:"sharing",config:{...data.sharing,track:true}}):false}
           uid={uid}
           nick={name || "Sobrevivente"}
           card={!!props.cards?.some((c) => c.id === uid)}
@@ -769,13 +771,13 @@ function SharingPanel({config,lives,busy,save}:{config:Sharing;lives:Life[];busy
     <div className="sv-actions">
       <button className="sv-btn" disabled={busy} onClick={()=>{setDraft({...draft,enabled:false,location:undefined});setMessage("");}}>Manter privado</button>
       <button className="sv-btn gold" disabled={busy} onClick={()=>{setDraft({track:draft.track,enabled:true,allCharacters:true,lifeIds:[],fields:allFields});setMessage("");}}>Todos os dados sem localização</button>
-      <button className="sv-btn" disabled={busy} onClick={()=>{setDraft({...draft,enabled:true,allCharacters:false});setMessage("");}}>Personalizar</button>
+      <button className="sv-btn" disabled={busy} onClick={()=>{setDraft({...draft,enabled:true,allCharacters:false});setMessage("");}}>Escolher personagens e localização</button>
     </div>
     {draft.enabled&&<div className="sv-share-options">
       <fieldset><legend>Localização na ficha dos amigos</legend>
-        <select aria-label="Localização na ficha dos amigos" value={draft.location||""} onChange={e=>setDraft({...draft,location:e.target.value as Sharing["location"]})}>
-          <option value="">Oculta</option><option value="area">Somente setor de 1 km</option>
-          {draft.track&&<option value="exact">Último ponto exato</option>}
+        <select aria-label="Localização na ficha dos amigos" value={draft.location||""} onChange={e=>setDraft({...draft,track:e.target.value==="exact"||!!draft.track,location:(e.target.value||undefined) as Sharing["location"]})}>
+          <option value="">Oculta</option><option value="area">Região aproximada · 1 km²</option>
+          <option value="exact">Posição exata · ativa a coleta</option>
         </select>
         <p className="sv-help">Vale para todos os personagens selecionados. Seus amigos poderão acompanhar as próximas leituras enquanto a opção estiver ativa.</p>
       </fieldset>
