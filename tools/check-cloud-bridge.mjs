@@ -689,3 +689,36 @@ test("CarcaraLeitura 3 exige personagem único e arquivo recente, aceita espaço
  assert.deepEqual(p.positive,["Corajoso"]);assert.equal(p.learning.known,0);
  utimesSync(file,1,1);assert.equal(readPlayers(save,[sid],file)[0].players[0].health,undefined);
 });
+
+test("posição autorizada por vida, setor sem ponto, resumo sem recontar, revogação",async()=>{
+ const {saveSharing,visitFriend}=await import("./life-archive.mjs");
+ const {put}=await import("./accounts.mjs");
+ const {writeFileSync}=await import("node:fs");
+ const id="76561198000000992",a=session("tracker"),b=session("guest-map"),auth={authorization:"Bearer "+token};
+ db.prepare("INSERT INTO bridge_links VALUES(?,?,?)").run(a.id,id,Date.now());
+ put("carcara_friends",[a.id,b.id].sort().join("|"),{accepted:true,sender:a.id,recipient:b.id});
+ const prefs={enabled:true,allCharacters:true,fields:[],lifeIds:[],track:true};
+ const file=join(dir,"coords.db"),lua=join(dir,"tile.txt"),game=new DatabaseSync(file);
+ game.exec("CREATE TABLE networkPlayers(steamid TEXT,name TEXT,username TEXT,isDead INTEGER,x REAL,y REAL,z REAL)");
+ game.prepare("INSERT INTO networkPlayers VALUES(?,?,?,?,?,?,?)").run(id,"Nery","teste",0,1234.4,4321.2,1);game.close();
+ writeFileSync(lua,"CARCARA1\nP\tteste\tNery\ntile\t3141,2732,2\nEND\n");
+ assert.equal(readPlayers(file,[id],lua)[0].players[0].point,undefined);
+ const p=readPlayers(file,[id],lua,new Set([id]))[0].players[0];
+ assert.equal(p.point.x,3141);
+ const upload=async(k)=>{assert.equal((await post("/api/coleta",{reading:null,sheets:[{sid:id,players:[{...p,gameKills:k}],verifiedAliases:["teste"]}]},auth)).status,200);
+ return (await (await player(a,{action:"read"})).json()).career.lives[0]};
+ assert.equal((await upload(10)).point,undefined);
+ assert.ok(saveSharing(a.id,prefs));
+ assert.ok((await (await call("/api/coleta",{headers:auth})).json()).tracking.includes(id));
+ assert.equal((await upload(14)).point.z,2);
+ assert.equal((await upload(14)).recap.week.kills,4);
+ assert.equal(visitFriend(b.id,a.id).lives[0].point,undefined);
+ saveSharing(a.id,{...prefs,location:"area"});
+ const sector=visitFriend(b.id,a.id).lives[0];
+ assert.deepEqual(sector.area,[3500,2500]);assert.equal(sector.point,undefined);
+ saveSharing(a.id,{...prefs,location:"exact"});
+ assert.equal(visitFriend(b.id,a.id).lives[0].point.x,3141);
+ saveSharing(a.id,{...prefs,track:false,location:"exact"});
+ assert.equal(visitFriend(b.id,a.id).lives[0].point,undefined);
+ assert.equal((await upload(15)).point,undefined);
+});
