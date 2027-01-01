@@ -43,6 +43,7 @@ const merge=(before,after)=>{
   return {gameKills:fresh?newKills:oldKills,killSource:fresh?(after.gameKills!=null?"live":"save"):before?.killSource,
     ...Object.fromEntries(["causeEstimated","birth","birthConflict","cause","causeConflict","zeroAt","sampleTime"].filter(k=>before?.[k]!=null).map(k=>[k,before[k]])),
     ...(before?.area?{area:before.area,areaAt:before.areaAt,areaLog:before.areaLog}:{}),
+    positive:after.positive??d?.facts?.positive??before?.positive,negative:after.negative??d?.facts?.negative??before?.negative,profileAt:before?.profileAt,learningAt:before?.learningAt,
     health:after.health??before?.health,
     survivors:after.survivors==null?before?.survivors:Math.max(after.survivors,before?.survivors??0),
     sex:after.sex??before?.sex,
@@ -151,7 +152,7 @@ export function visitFriend(uid,target){
     const out={id:p.id,character:p.character,dead:p.dead,archived:p.archived,firstSeen:p.firstSeen,lastSeen:p.lastSeen};
     if(config.fields.includes("traits")&&p.sex)out.sex=p.sex;
     if(config.fields.includes("traits")&&p.profession)out.profession=p.profession;
-    if(config.fields.includes("traits"))for(const k of ["profession","positive","negative"])if(f[k]!==undefined&&out[k]===undefined)out[k]=f[k];
+    if(config.fields.includes("traits"))for(const k of ["profession","positive","negative"])if((p[k]??f[k])!==undefined&&out[k]===undefined)out[k]=p[k]??f[k];
     if(config.fields.includes("progress")){
       if(Number.isFinite(p.gameHours??f.hours))out.hours=p.gameHours??f.hours;
       if((p.gameKills??f.kills)!==undefined)out.kills=p.gameKills??f.kills;
