@@ -33,7 +33,7 @@ import banner from "@/assets/carcara-sertao.jpg";
 import "./survivor.css";
 type Player = { username: string; character: string | null; dead: boolean | null; id?: string; archived?: boolean; firstSeen?: number; lastSeen?: number };
 export type ShareField = "traits" | "progress" | "health" | "nutrition";
-export type Sharing = { track?:boolean|undefined; location?:"area"|"exact"|undefined; enabled: boolean; allCharacters: boolean; lifeIds: string[]; fields: ShareField[] };
+export type Sharing = { track?:boolean|undefined; location?:"exact"|undefined; enabled: boolean; allCharacters: boolean; lifeIds: string[]; fields: ShareField[] };
 export type SharedProfile = { nick: string; shared: boolean; lives: Life[]; fields: ShareField[] };
 type Entry = { id: number; body: string; at: number; actor?: string | null };
 export type Sheet = {
@@ -776,7 +776,7 @@ function SharingPanel({config,lives,busy,save}:{config:Sharing;lives:Life[];busy
     {draft.enabled&&<div className="sv-share-options">
       <fieldset><legend>Localização na ficha dos amigos</legend>
         <select aria-label="Localização na ficha dos amigos" value={draft.location||""} onChange={e=>setDraft({...draft,track:e.target.value==="exact"||!!draft.track,location:(e.target.value||undefined) as Sharing["location"]})}>
-          <option value="">Oculta</option><option value="area">Região aproximada · 1 km²</option>
+          <option value="">Oculta</option>
           <option value="exact">Posição exata · ativa a coleta</option>
         </select>
         <p className="sv-help">Vale para todos os personagens selecionados. Seus amigos poderão acompanhar as próximas leituras enquanto a opção estiver ativa.</p>
@@ -811,7 +811,7 @@ export function FriendProfile({profile,loading,error}:{profile?:SharedProfile;lo
         {!profile.lives.length?<p>Nenhum personagem compartilhado.</p>:<div className="sv-roster">{profile.lives.map(l=><button key={l.id} className={"sv-card "+(l.dead?"dead":l.archived?"unknown":"live")} aria-pressed={p?.id===l.id} onClick={()=>select(l.id||"")}><span className="sv-info"><strong>{l.character||"Sem nome"}</strong><small>{l.dead?"Morto":l.archived?"Arquivado":l.dead===false?"Vivo na última leitura":"Sem leitura"}</small></span><ArrowRight/></button>)}</div>}
       </section>
       {p&&<><section className="sv-box"><h2>{p.character||"Sem nome"}</h2><p className="sv-help">{p.firstSeen?"Primeiro registro: "+date(p.firstSeen):""}{p.lastSeen?" · Última leitura: "+date(p.lastSeen):""}</p>
-        {p.area&&<Region area={p.area} point={p.point} dead={p.dead}/>}
+        {p.point&&<Region point={p.point} dead={p.dead}/>}
         {profile.fields.includes("traits")&&<><h3>Características</h3><p>{p.profession||"Profissão sem leitura"}</p><p>{[...(p.positive||[]),...(p.negative||[])].join(" · ")||"Traços sem leitura"}</p></>}
         {profile.fields.includes("progress")&&<><h3>Carreira</h3><div className="sv-share-grid">{stat("Tempo de vida no jogo",gameDuration(p.hours))}{stat("Tempo real conectado (medido)",durationSeconds(p.observed))}{stat("Sessões observadas",p.segments)}{stat("Zumbis eliminados",p.kills)}</div><h3>Níveis de habilidades e XP</h3><div className="sv-share-grid">{p.native253?Object.entries(p.native253.xp).map(([k,v])=><div key={k} className="sv-share-stat"><span>{k}</span><b>Nível {p.native253?.levels[k]??"—"} · {v.toLocaleString("pt-BR",{maximumFractionDigits:2})} XP</b></div>):<p>Sem leitura de habilidades.</p>}</div></>}
         {profile.fields.includes("health")&&<><h3>Saúde corporal (última leitura)</h3><div className="sv-share-grid">{values(p.regions,true)}</div></>}
