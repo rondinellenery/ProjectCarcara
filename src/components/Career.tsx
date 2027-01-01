@@ -1,6 +1,6 @@
 import { dailyZombieAverage, durationSeconds, gameDuration, quantity, nutrientUnit } from "@/lib/measurements";
 import { Invite, type Recap } from "./Invite";
-import { Region, EnablePoint, type Consent, type Point } from "./Region";
+import { Region, EnablePoint, RequestPoint, type Consent, type Point } from "./Region";
 import { Progress, progress } from "./Progress";
 import { Portrait, HeroPortrait } from "./Portrait";
 import React, { useState, useEffect } from "react";
@@ -667,22 +667,23 @@ export function Career({
         {p && chosen === 6 && (
           <>
             <Panel icon={Compass} title="Mapa do personagem">
-              {own&&!demo&&!p.point&&<EnablePoint tracking={tracking} activate={activate}/>}
+              {own && !demo && tracking && p.id && !p.archived && p.dead===false &&
+                (!p.point || p.point.source==="save" || Date.now()-p.point.at>45000) &&
+                <RequestPoint key={p.id} uid={uid} life={p.id} />}
               {own && p.point ? (
-                <>
-                  <Region dead={p.dead} point={p.point} />
-                  <p>
-                    <a href="#compartilhar">Configurar localização e privacidade</a>
-                  </p>
-                </>
-              ) : (
-                <p>
-                  {own
-                    ? p.pointNotice||"Sem posição confirmada. A visão geral abre sem marcador."
-                    : "Região privada ou indisponível."}
-                  {own && <><br/><a style={{display:"inline-block",padding:"10px 14px",background:"#ffca55",color:"#141914",fontWeight:700,marginTop:8,borderRadius:4}} href="https://projectzomboidmap.net/" target="_blank" rel="noopener noreferrer">Abrir mapa B42 · visão geral ↗</a></>}
-                </p>
-              )}
+                <Region key={ident(p)} dead={p.dead} point={p.point} />
+              ) : own && !demo ? (
+                <div role="status">
+                  {p.archived || p.dead ? <p>Esta vida terminou sem posição exata registrada.</p> : (
+                    <>
+                      <EnablePoint tracking={tracking} activate={activate}/>
+                      {tracking && p.pointNotice && <p>{p.pointNotice}</p>}
+                    </>
+                  )}
+                  <button disabled className="sv-btn">Abrir posição no mapa B42 · sem coordenadas</button>
+                </div>
+              ) : <p>Posição privada ou indisponível.</p>}
+              {own && !demo && <p><a href="#compartilhar">Configurar localização e privacidade</a></p>}
             </Panel>
           </>
         )}

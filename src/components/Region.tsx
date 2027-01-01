@@ -21,17 +21,14 @@ export function EnablePoint({ tracking, activate }: Consent) {
   if (tracking)
     return (
       <p>
-        Posição exata ativada. Aguardando o coletor confirmar as coordenadas deste personagem. A
-        ficha atualiza automaticamente. O ponto vermelho aparecerá assim que houver uma leitura
-        válida.
+        Posição exata ativada. O mapa e o link aparecerão juntos quando o servidor confirmar o ponto.
       </p>
     );
   if (!activate) return null;
   return (
     <div>
       <p>
-        Permita ao portal guardar a última posição de cada personagem. Só você a verá até escolher
-        compartilhar.
+        Ative uma vez para o mapa acompanhar automaticamente seus personagens. O portal guarda a última posição e só a compartilha se você autorizar.
       </p>
       <button
         type="button"
@@ -48,11 +45,26 @@ export function EnablePoint({ tracking, activate }: Consent) {
     </div>
   );
 }
+export function RequestPoint({uid,life}:{uid:string;life:string}) {
+  const [failed,setFailed]=useState(false);
+  useEffect(()=>{
+    const ctrl=new AbortController();
+    setFailed(false);
+    fetch("/api/meu-jogo",{
+      method:"POST",signal:ctrl.signal,cache:"no-store",
+      headers:{"Content-Type":"application/json","X-Conta":uid},
+      body:JSON.stringify({action:"requestPoint",target:life})
+    }).then(res=>{if(!res.ok&&!ctrl.signal.aborted)setFailed(true)})
+      .catch(()=>{if(!ctrl.signal.aborted)setFailed(true)});
+    return ()=>ctrl.abort();
+  },[uid,life]);
+  return failed?<p role="alert">Não foi possível solicitar uma nova posição. A ficha continuará consultando o portal.</p>:null;
+}
 export function WorldMap({ point }: { point: Point }) {
   useEffect(() => {
-    if (!document.querySelector('script[src="/mapa.js?v=exact16"]')) {
+    if (!document.querySelector('script[src="/mapa.js?v=exact17"]')) {
       const js = document.createElement("script");
-      js.src = "/mapa.js?v=exact16";
+      js.src = "/mapa.js?v=exact17";
       document.head.appendChild(js);
     }
   }, []);
@@ -60,6 +72,7 @@ export function WorldMap({ point }: { point: Point }) {
     x: point.x,
     y: point.y,
     kind: "exact",
+    "aria-label": "Mapa do jogo · "+coordinate(point),
   });
 }
 export function Region({ point, dead }: { point: Point; dead: boolean | null }) {

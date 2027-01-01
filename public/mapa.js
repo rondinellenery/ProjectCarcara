@@ -30,20 +30,26 @@ if (!customElements.get("carcara-mapa"))
     a{display:inline-block;color:#ffda73;margin:8px 10px 0;text-decoration:none}
    </style>
    <div class="shell">
-    <div class="detail">
+    <div class="detail" hidden>
       <a target="_blank" rel="noopener noreferrer">Abrir mapa detalhado B42 ↗</a>
       <button type="button" class="copy">Copiar link do mapa</button>
       <p class="explain"></p>
       <input hidden readonly aria-label="Link do mapa para copiar">
       <span role="status"></span>
     </div>
-    <div class="view" tabindex="0" aria-label="Mapa do jogo. Use as setas para mover e mais ou menos para ampliar ou reduzir."><img alt="Mapa do servidor" draggable="false"><i hidden></i><output hidden></output></div>
+    <div class="view" tabindex="0" aria-label="Mapa do jogo. Use as setas para mover e mais ou menos para ampliar ou reduzir."><img alt="Mapa do servidor" draggable="false"><i role="img" hidden></i><output hidden></output></div>
    <nav><button type="button" aria-label="Aproximar">＋</button><button type="button" aria-label="Afastar">−</button><button type="button">Centralizar</button><button type="button">Mundo</button><button type="button">Tela cheia</button></nav>
    <p role="status">Carregando o mapa…</p>
    </div>`;
       }
       attributeChangedCallback() {
-        this.refresh?.();
+        // O React pode trocar X e Y do mesmo personagem no mesmo ciclo.
+        if (this.queued) return;
+        this.queued = true;
+        queueMicrotask(() => {
+          this.queued = false;
+          this.refresh?.();
+        });
       }
       disconnectedCallback() {
         this.clean?.();
@@ -153,12 +159,19 @@ if (!customElements.get("carcara-mapa"))
           $(".copy").textContent = "Copiar link da posição";
           if (valid) link.href = next;
           else link.removeAttribute("href");
-          $(".explain").textContent = "O mapa externo recebe X " + a + " e Y " + b + ".";
+          if (!valid) {
+            pin.hidden = true;
+            status.textContent = "Aguardando uma posição exata.";
+            return;
+          }
+          const label = "X " + a + " · Y " + b;
+          pin.setAttribute("aria-label","Posição do personagem · "+label);
+          $(".explain").textContent = label + " · O link abre este ponto em outra aba.";
           if (!ready) return;
           pin.hidden = !valid || X < x || Y < y || X >= x + w || Y >= y + h;
           status.textContent = pin.hidden
             ? "Fora dos limites do mapa local. Use o mapa B42."
-            : "Ponto vermelho · última posição registrada. Arraste para mover e use dois dedos ou a roda para ampliar.";
+            : "Ponto vermelho · " + label + ". Use Centralizar para acompanhar a posição.";
           if (
             follow ||
             changed ||
@@ -276,8 +289,8 @@ if (!customElements.get("carcara-mapa"))
             this.refresh();
           } catch {
             if (!signal.aborted) {
-              status.textContent = "Mapa local indisponível. Tentando novamente em um minuto.";
-              timer = setTimeout(load, 60000);
+              status.textContent = "Aguardando a imagem do servidor. O link B42 já usa a posição confirmada.";
+              timer = setTimeout(load, 15000);
             }
           }
         };

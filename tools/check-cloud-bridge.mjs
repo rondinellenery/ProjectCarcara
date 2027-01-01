@@ -836,3 +836,35 @@ test("Ficha privada recebe condições, ferimentos e níveis do mod sem misturar
  sheet.players[0]={username:"slot",character:"Outro",dead:false};
  assert.equal((await sendSheet(sheet)).find(l=>l.character==="Outro").status,undefined);
 });
+
+test("mapa privado solicita leitura apenas para vida própria autorizada e acompanha os dois eixos",async()=>{
+ const u=session("position-request"),sid="76561198000003918",headers={authorization:"Bearer "+token};
+ db.prepare("INSERT INTO bridge_links VALUES(?,?,?)").run(u.id,sid,Date.now());
+ const read=async()=> (await (await player(u,{action:"read"})).json()).career.lives[0];
+ const sendPoint=async (point,age)=>{
+   const entry={character:"Lia",username:"slot",dead:false,liveStamp:Date.now()-age,point};
+   const res=await post("/api/coleta",{reading:null,sheets:[{sid,players:[entry],verifiedAliases:["slot"]}]},headers);
+   assert.equal(res.status,200);
+   return read();
+ };
+ const life=await sendPoint(undefined,0);
+ const ask=target=>player(u,{action:"requestPoint",target});
+ assert.equal((await ask(life.id)).status,403);
+ const config={track:true,enabled:false,allCharacters:true,lifeIds:[],fields:[]};
+ await player(u,{action:"sharing",config});
+ db.prepare("DELETE FROM point_requests WHERE uid=?").run(u.id);
+ assert.equal((await ask("other")).status,404);
+ assert.equal((await ask(life.id)).status,200);
+ const pending=()=>db.prepare("SELECT 1 FROM point_requests WHERE uid=?").get(u.id);
+ assert.ok(pending());
+ assert.equal((await sendPoint(undefined,0)).point,undefined);
+ assert.ok(pending());
+ for(const [x,y,age] of [[5130,8901,15000],[5280,8940,2000]]){
+   const p=(await sendPoint({x,y,source:"live"},age)).point;
+   assert.deepEqual([p.x,p.y],[x,y]);
+   assert.equal(pending(),undefined);
+ }
+ await player(u,{action:"sharing",config:{...config,track:false}});
+ assert.equal((await read()).point,undefined);
+ assert.equal((await ask(life.id)).status,403);
+});

@@ -43,6 +43,8 @@ function Game() {
     queryKey: key,
     queryFn: () => request({ action: "read" }, userId),
     refetchInterval: (q) => q.state.data?.sharing?.track ? 10000 : 30000,
+    refetchOnWindowFocus: "always",
+    refetchOnReconnect: "always",
     retry: false,
   });
   const update = useMutation({

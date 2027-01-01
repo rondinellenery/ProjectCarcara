@@ -156,7 +156,7 @@ export function landing(code, status) {
         escape(c.geo.y) +
         '" kind="' +
         escape(c.geo.kind) +
-        '"></carcara-mapa><script defer src="/mapa.js?v=exact16"></script>'
+        '"></carcara-mapa><script defer src="/mapa.js?v=exact17"></script>'
       : "";
 
   const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">

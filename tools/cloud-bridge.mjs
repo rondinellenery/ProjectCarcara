@@ -220,7 +220,7 @@ export async function handleBridge(req,send=fetch) {
           restoreDetails(sid,events,now,evidence);
           const after=archive(sid);
           recordTrip(sid,ids,players,after,now,verifiedAliases);
-          if(players.some(p=>p.point))db.prepare("DELETE FROM point_requests WHERE uid IN (SELECT uid FROM bridge_links WHERE sid=?)").run(sid);
+          if(players.some(p=>p.dead===false&&p.point?.source==="live"&&verifiedAliases?.includes(p.username)&&Number.isSafeInteger(p.liveStamp)&&Math.abs(now-p.liveStamp)<=45000))db.prepare("DELETE FROM point_requests WHERE uid IN (SELECT uid FROM bridge_links WHERE sid=?)").run(sid);
           audit(before,after,p,ids,evidence,now);
           const filled=after.some(l=>{
             const b=before.find(v=>v.id===l.id);
@@ -276,6 +276,14 @@ export async function handleBridge(req,send=fetch) {
     }
     if(req.method!=="POST"||req.headers.get("origin")!==cloud||req.headers.get("x-conta")!==user.id||!req.headers.get("content-type")?.startsWith("application/json"))return json({},403);
     const {action,note,id,actor,target,config}=await body(req,65536);
+    if(action==="requestPoint"){
+      const sid=db.prepare("SELECT sid FROM bridge_links WHERE uid=?").get(user.id)?.sid;
+      if(!sid||!tracking(sid))return json({},403);
+      if(!archive(sid).some(p=>p.id===target&&!p.archived&&!p.hidden&&p.dead===false))return json({},404);
+      // O coletor em espera consulta a fila. Solicitar uma leitura sem alterar o consentimento.
+      db.prepare("INSERT OR REPLACE INTO point_requests VALUES(?,?)").run(user.id,Date.now()+180000);
+      return json({requested:true});
+    }
     if(action==="revokeInvites"&&typeof target==="string")return json({removed:revoke(user.id,target)});
     if(action==="invite"){
       const p=sheet(user.id).career?.lives.find(x=>x.id===target);
