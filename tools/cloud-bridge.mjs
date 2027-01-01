@@ -5,6 +5,7 @@ import {restoreDetails} from "./restore-details.mjs";
 import {audit,auditReport} from "./sheet-audit.mjs";
 import { randomBytes, timingSafeEqual, createHash } from "node:crypto";
 import { db, cloud, who } from "./accounts.mjs";
+import {tracking,recordTrip,trip} from "./expeditions.mjs";
 import { basic, privateDetail, buildCareer } from "./cloud-career.mjs";
 import { recoverCounters, archive, ensureArchive, recordLives, clearArchive, sharing, saveSharing, visitFriend, stopTime, setHidden } from "./life-archive.mjs";
 const endpoint = "https://steamcommunity.com/openid/login";
@@ -31,6 +32,7 @@ CREATE TABLE IF NOT EXISTS bridge_flow(state TEXT PRIMARY KEY,browser TEXT NOT N
 CREATE TABLE IF NOT EXISTS bridge_notes(id INTEGER PRIMARY KEY,uid TEXT NOT NULL,body TEXT NOT NULL,at INTEGER NOT NULL,actor TEXT);
 `);
 
+db.exec("CREATE TRIGGER IF NOT EXISTS forget_trips AFTER DELETE ON bridge_links BEGIN DELETE FROM trips WHERE sid=OLD.sid; END");
 startMonitor();
 function normalizedReading(r, now) {
   if (r===null) return null;
@@ -67,6 +69,13 @@ function sheet(uid) {
   const hiddenPlayers=allLives.filter(p=>p.hidden).map(p=>({id:p.id,username:p.username,character:p.character,dead:p.dead,archived:p.archived}));
   const players=allLives.length?lives.map(p=>({username:p.username,character:p.character,dead:p.dead,id:p.id,firstSeen:p.firstSeen,lastSeen:p.lastSeen,archived:p.archived})):records?.map(basic)??null;
   const career=buildCareer(lives);
+  const aliases=status?.names&&fresh?JSON.parse(db.prepare("SELECT body FROM bridge_aliases WHERE sid=?").get(link.sid)?.body||"[]"):[];
+  for(const l of career?.lives||[]){
+    Object.assign(l,trip(link.sid,l.id));
+    if(!l.archived&&l.dead===false&&aliases.includes(l.username)&&status?.names?.includes(l.username)&&
+       records?.filter(p=>p.username===l.username&&p.dead===false).length===1&&
+       records.some(p=>p.username===l.username&&p.character===l.character&&p.dead===false))l.online=true;
+  }
   const visibleNames=new Set(lives.map(p=>JSON.stringify([p.username,p.character])));
   const hiddenNames=new Set(hiddenPlayers.map(p=>JSON.stringify([p.username,p.character])));
   const history=db.prepare("SELECT body,at FROM bridge_history WHERE sid=? ORDER BY id DESC LIMIT 30").all(link.sid).map(r=>({at:r.at,players:JSON.parse(r.body).filter(p=>{const k=JSON.stringify([p.username,p.character]);return !hiddenNames.has(k)||visibleNames.has(k);})}));
@@ -113,11 +122,12 @@ export async function handleBridge(req,send=fetch) {
         const after=url.searchParams.get("after")||"";
         if(after&&!sidValid(after))return json({},400);
         const sids=db.prepare("SELECT sid FROM bridge_links WHERE sid>? ORDER BY sid LIMIT 50").all(after).map(r=>r.sid);
-        return json({sids,retry:pending(sids),next:sids.length===50?sids.at(-1):null});
+        const tracked=sids.filter(tracking);
+        return json({sids,...(tracked.length?{tracking:tracked}:{}),retry:pending(sids),next:sids.length===50?sids.at(-1):null});
       }
       if(req.method!=="POST")return json({},405);
       if(!req.headers.get("content-type")?.startsWith("application/json"))return json({},415);
-      const payload=await body(req,1048576),now=Date.now();
+      const payload=await body(req,url.searchParams.get("map")==="1"?4200000:1048576),now=Date.now();
       if(url.searchParams.get("map")==="1"){
         let img;
         try{img=worldImage(payload)}catch{return json({error:"Mapa inválido."},400)}
@@ -166,6 +176,7 @@ export async function handleBridge(req,send=fetch) {
           recoverCounters(sid,counters,now,evidence,events,recovery);
           restoreDetails(sid,events,now,evidence);
           const after=archive(sid);
+          recordTrip(sid,ids,players,after,now,verifiedAliases);
           audit(before,after,p,ids,evidence,now);
           const filled=after.some(l=>{
             const b=before.find(v=>v.id===l.id);
