@@ -134,53 +134,39 @@ if (!customElements.get("carcara-mapa"))
             b = Number(this.getAttribute("y")),
             exact = this.getAttribute("kind") === "exact";
           const changed = exact !== !!pin.className;
+          const moved = X !== a + 0.5 || Y !== b + 0.5;
           X = a + (exact ? 0.5 : 0);
           Y = b + (exact ? 0.5 : 0);
           pin.className = exact ? "pin" : "";
-          const kind = this.getAttribute("kind");
           const valid =
-            ["area", "exact", "meeting", "pending"].includes(kind) &&
+            exact &&
             ["x", "y"].every((k) => this.hasAttribute(k) && /^\d+$/.test(this.getAttribute(k))) &&
-            [a, b].every(
-              (n) => Number.isSafeInteger(n) && n >= 0 && n < 151000 && (exact || n % 1000 === 500),
-            );
-          const approximate = kind === "pending" || kind === "area";
-          const next = valid
-            ? "https://projectzomboidmap.net/#" + a + "x" + b + (exact ? "x49" : "x12")
-            : "";
+            [a, b].every((n) => Number.isSafeInteger(n) && n >= 0 && n < 151000);
+          const next = valid ? "https://projectzomboidmap.net/#" + a + "x" + b + "x182" : "";
           if (next !== link.getAttribute("href")) {
             notice.textContent = "";
             field.hidden = true;
             field.value = "";
           }
           $(".detail").hidden = !valid;
-          link.textContent = exact
-            ? "Abrir mapa B42 · posição registrada ↗"
-            : kind === "meeting"
-              ? "Abrir mapa B42 · encontro ↗"
-              : "Abrir mapa B42 · região aproximada ↗";
-          $(".copy").hidden = kind === "pending";
-          $(".copy").textContent = exact ? "Copiar link da posição" : "Copiar link da área";
+          link.textContent = "Abrir posição no mapa B42 ↗";
+          $(".copy").textContent = "Copiar link da posição";
           if (valid) link.href = next;
           else link.removeAttribute("href");
-          $(".explain").textContent =
-            "O mapa abre em outra aba. O projectzomboidmap.net recebe " +
-            (exact
-              ? "a posição registrada (X " + a + ", Y " + b + ")."
-              : approximate
-                ? "apenas o centro da região de 1 km². A posição exata fica oculta."
-                : "apenas o centro da área de encontro.");
+          $(".explain").textContent = "O mapa externo recebe X " + a + " e Y " + b + ".";
           if (!ready) return;
-          pin.hidden = X < x || Y < y || X >= x + w || Y >= y + h;
+          pin.hidden = !valid || X < x || Y < y || X >= x + w || Y >= y + h;
           status.textContent = pin.hidden
-            ? "Esta localização fica fora do mapa instalado."
-            : (exact
-                ? "Ponto vermelho · última posição registrada."
-                : this.getAttribute("kind") === "meeting"
-                  ? "Área de encontro · 1 km²."
-                  : "Área aproximada · 1 km².") +
-              " Arraste para mover e use dois dedos ou a roda para ampliar.";
-          if (follow || changed) center(changed || !k);
+            ? "Fora dos limites do mapa local. Use o mapa B42."
+            : "Ponto vermelho · última posição registrada. Arraste para mover e use dois dedos ou a roda para ampliar.";
+          if (
+            follow ||
+            changed ||
+            (moved &&
+              (Math.abs(X - cx) * k > v.clientWidth / 2 - 12 ||
+                Math.abs(Y - cy) * k > v.clientHeight / 2 - 12))
+          )
+            center(changed || !k);
           else draw();
         };
         function zoom(f, dx = 0, dy = 0) {
