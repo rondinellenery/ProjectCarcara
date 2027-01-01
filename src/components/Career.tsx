@@ -1,6 +1,6 @@
 import { dailyZombieAverage, durationSeconds, gameDuration, quantity, nutrientUnit } from "@/lib/measurements";
 import { Invite, type Recap } from "./Invite";
-import { Region, type Point } from "./Region";
+import { Region, EnablePoint, type Consent, type Point } from "./Region";
 import { Progress, progress } from "./Progress";
 import { Portrait, HeroPortrait } from "./Portrait";
 import React, { useState, useEffect } from "react";
@@ -171,7 +171,7 @@ const tabs = [
   "Habilidades",
   "Combate",
   "Atividades",
-  "Exploração",
+  "Mapa",
   "Carreira",
   "Ranking",
 ];
@@ -246,6 +246,7 @@ function Bars({
   );
 }
 export function Career({
+  tracking, activate,
   data,
   uid,
   nick,
@@ -254,7 +255,7 @@ export function Career({
   demo = false,
   card,
   selectedLifeId,
-}: {
+}: Consent & {
   data: CareerData;
   uid: string;
   nick: string;
@@ -436,7 +437,7 @@ export function Career({
       ) : (
         <p>Nenhuma vida registrada nesta conta.</p>
       )}
-      {p&&own&&!demo&&<Invite uid={uid} key={ident(p)} life={p} map={()=>go(6)}/>}
+      {p&&own&&!demo&&<Invite tracking={tracking} activate={activate} uid={uid} key={ident(p)} life={p} map={()=>go(6)}/>}
       <nav>
         {tabs.map(
           (t, i) =>
@@ -652,6 +653,7 @@ export function Career({
         {p && chosen === 6 && (
           <>
             <Panel icon={Compass} title="Mapa do personagem">
+              {own&&!demo&&!p.point&&<EnablePoint tracking={tracking} activate={activate}/>}
               {own && p.area ? (
                 <>
                   <Region area={p.area} dead={p.dead} point={p.point} />
