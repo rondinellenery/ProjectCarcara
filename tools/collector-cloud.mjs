@@ -60,7 +60,7 @@ function envelope(reading,sheets){
     if(!Number.isSafeInteger(max)||!Number.isSafeInteger(players)||max<1||max>500||players<0||players>max)reading=null;
     else reading={...reading,max,players};
   }
-  return {reading,readingAgeMs:reading?Math.max(0,Math.floor(delta)):null,sheets};
+  return {sentAt:Date.now(),reading,readingAgeMs:reading?Math.max(0,Math.floor(delta)):null,sheets};
 }
 const automatic=process.argv.includes("--automatico");
 let lastDeep=0,lastSource="";
@@ -95,10 +95,12 @@ async function tick(){
   if(reading&&(Date.now()-reading.at>=45000||reading.at>Date.now()+5000))reading=null;
   // A ficha vem do SQLite. O sinal UDP serve apenas para confirmar presença.
   const stamp=automatic?saveStamp():"";
+  const luaAt=statSync(join(root,"Dados-Principal","Lua","carcara-observado.txt"),{throwIfNoEntry:false})?.mtimeMs;
+  const hasSample=luaAt&&Date.now()-luaAt<45000&&luaAt<=Date.now()+5000;
   const inspect=stamp&&(!lastDeep||Date.now()-lastDeep>=60000);
   const source=inspect?[stamp,logStamp(join(root,"Dados-Principal","Logs")),...["carcara-vidas.tsv","carcara-observado.txt"].map(name=>statSync(join(root,"Dados-Principal","Lua",name),{throwIfNoEntry:false})?.mtimeMs)].join(":"):lastSource;
   const rescan=inspect&&source!==lastSource;
-  if(!rescan&&automatic&&!reading&&!hadReading&&(!stamp||stamp===lastSentSave)){
+  if(!hasSample&&!rescan&&automatic&&!reading&&!hadReading&&(!stamp||stamp===lastSentSave)){
     let requested=false;
     if(stamp&&Date.now()>=nextPoll){
       nextPoll=Date.now()+60000;
