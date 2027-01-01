@@ -71,10 +71,7 @@ export function issue(uid, p, c, status) {
   } else if (c.mode !== "none") {
     const area = c.mode === "meeting" ? c.area : p.area;
     if (!sector(area) || JSON.stringify(area) !== JSON.stringify(c.area)) return null;
-    place =
-      (c.mode === "meeting" ? "Encontro · setor " : "Setor ") +
-      area.map((v) => 1 + Math.floor(v / 1000)).join(" / ") +
-      " · área de 1 km²";
+    place = c.mode === "meeting" ? "Área de encontro · 1 km²" : "Região aproximada · 1 km²";
   }
   prune();
   if (db.prepare("SELECT COUNT(*) AS n FROM gameplay_invites WHERE uid=?").get(uid).n >= 100)
@@ -90,6 +87,8 @@ export function issue(uid, p, c, status) {
         ? "Em jogo"
         : "Última ficha";
   const card = { name: p.character || "Sobrevivente", state, place, note: c.note.trim(), created };
+  if (precise) card.geo = { kind: "exact", x: p.point.x, y: p.point.y };
+  else if (c.mode !== "none") card.geo = { kind: c.mode, x: c.area[0], y: c.area[1] };
   if (c.stats) {
     const d = p.recap?.[c.period],
       best = Object.entries(p.native253?.levels || {})
@@ -141,13 +140,33 @@ const escape = (s) =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#39;");
-export function landing(code, status) {
+function active(code) {
   const row =
     /^[\w-]{24}$/.test(code) &&
     db
       .prepare("SELECT card,expires FROM gameplay_invites WHERE code=? AND expires>?")
       .get(code, Date.now());
-  const c = row && JSON.parse(row.card);
+  return row;
+}
+export function hasInviteMap(code) {
+  const row = active(code);
+  return !!(row && JSON.parse(row.card).geo);
+}
+export function landing(code, status) {
+  const row = active(code),
+    c = row && JSON.parse(row.card);
+  const map = c?.geo
+    ? '<carcara-mapa base="/convite/' +
+      code +
+      '/base" x="' +
+      escape(c.geo.x) +
+      '" y="' +
+      escape(c.geo.y) +
+      '" kind="' +
+      escape(c.geo.kind) +
+      '"></carcara-mapa><script defer src="/mapa.js"></script>'
+    : "";
+
   const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
  <title>Convite • Carcará do Sertão</title><meta name="robots" content="noindex,nofollow,noarchive">
  <meta property="og:title" content="Bora jogar comigo? • Carcará do Sertão">
@@ -165,6 +184,7 @@ export function landing(code, status) {
  ${c.stats ? "<aside>" + c.stats.map(([value, key]) => "<div><b>" + escape(value) + "</b>" + escape(key) + "</div>").join("") + "</aside>" : ""}
  ${c.story ? "<p>" + escape(c.story) + "</p>" : ""}
  ${c.place ? "<p><em>" + escape(c.place) + "</em></p>" : ""}
+ ${map}
  <small>Convite válido até ${time(row.expires)} BRT</small>`
      : "<h2>Convite expirado ou indisponível</h2><p>Você ainda pode entrar no servidor pelo guia.</p>"
  }
@@ -177,7 +197,7 @@ export function landing(code, status) {
       "Cache-Control": "private, no-store",
       "Referrer-Policy": "no-referrer",
       "Content-Security-Policy":
-        "default-src 'none'; img-src 'self'; font-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+        "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self'; font-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
     },
   });
 }
